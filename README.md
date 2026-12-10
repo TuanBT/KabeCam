@@ -1,139 +1,149 @@
-<img src="docs/icon.png" width="96" alt="Icon KabeCam">
+<p align="center"><img src="docs/icon.png" width="112" alt="KabeCam icon"></p>
 
-# KabeCam
+<h1 align="center">KabeCam</h1>
 
-Xem nhiều camera KBVision (Kabe) cùng lúc trên Mac, Windows và Android TV, qua mạng nội bộ.
-Đây là dự án cá nhân, không phải ứng dụng chính thức của KBVision.
+<p align="center">Watch all your KBVision cameras at once on Mac, Windows and Android TV, over your own network.</p>
 
-- Lưới nhiều camera, bấm đúp để phóng to một camera ở chất lượng HD
-- Đánh dấu một hay nhiều camera muốn xem, cả trực tiếp lẫn xem lại (Mac và Windows)
-- Ghim cửa sổ luôn nổi trên các app khác (Mac và Windows)
-- Xem lại bản ghi trong ổ cứng đầu ghi (Mac và Windows): chọn ngày, bấm vào thanh thời gian, tua nhanh tới 8×
-- Tự tìm đầu ghi theo số SN, không cần biết IP
-- Chọn chất lượng, tỉ lệ hình, số camera
+<p align="center">
+  <a href="https://tuanbt.github.io/KabeCam/"><b>Website</b></a> ·
+  <a href="https://github.com/TuanBT/KabeCam/releases/latest"><b>Download</b></a>
+</p>
 
-## Tải về
+<p align="center"><img src="docs/screenshots/live.png" width="900" alt="KabeCam on a Mac showing four cameras in a grid"></p>
 
-Vào mục [Releases](../../releases/latest):
+KabeCam is a personal project and is not affiliated with KBVision. The app's interface is in Vietnamese.
+Screenshots use illustrated demo footage.
 
-| File | Dùng cho |
+## Features
+
+- Live grid of all your cameras; double-click one to see it full size in HD
+- Tick one or several cameras to show, in both live view and playback *(Mac, Windows)*
+- Pin the window so it stays above other apps *(Mac, Windows)*
+- Playback from the recorder's disk with a timeline, up to 8× speed *(Mac, Windows)*
+- Finds your recorder by serial number, so you don't need to know its IP address
+- Choose picture quality, aspect ratio and number of cameras
+
+| Pick the cameras you want | Pin it on top |
 |---|---|
-| `KabeCam-Mac.zip` | Mac chip Apple (M1 trở lên), macOS 12 trở lên. Cần cài thêm `ffmpeg` |
-| `KabeCam-Windows.zip` | Windows 64-bit |
-| `KabeCam-TV.apk` | Android TV, TV box |
+| <img src="docs/screenshots/channels.png" alt="Channel menu with two cameras ticked"> | <img src="docs/screenshots/pinned.png" alt="A small KabeCam window floating above a document"> |
 
-## Mac
+<p align="center"><img src="docs/screenshots/playback.png" width="900" alt="Playback of four cameras with a timeline"></p>
 
-1. Giải nén `KabeCam-Mac.zip`, kéo `KabeCam.app` vào Applications, cài ffmpeg bằng `brew install ffmpeg`.
-   Lần đầu mở, macOS sẽ chặn vì app không đăng ký với Apple: vào **System Settings → Privacy & Security**, bấm **Open Anyway**.
-   (Hoặc tải mã nguồn rồi chạy `./run.command`.)
-2. Ở màn đăng nhập, điền số SN, tên đăng nhập, mật khẩu của đầu ghi / camera rồi bấm **Đăng nhập**. App tự tìm IP theo SN.
+## Download
 
-Đăng nhập được thì thông tin được lưu vào `.env` và điền sẵn cho lần sau. Cũng có thể sửa trực tiếp trong `.env`.
+| Platform | File | Requirements |
+|---|---|---|
+| Mac | [KabeCam-Mac.dmg](https://github.com/TuanBT/KabeCam/releases/latest/download/KabeCam-Mac.dmg) (or [.zip](https://github.com/TuanBT/KabeCam/releases/latest/download/KabeCam-Mac.zip)) | Apple Silicon, macOS 12+, `ffmpeg` |
+| Windows | [KabeCam-Windows.zip](https://github.com/TuanBT/KabeCam/releases/latest/download/KabeCam-Windows.zip) | 64-bit Windows |
+| Android TV | [KabeCam-TV.apk](https://github.com/TuanBT/KabeCam/releases/latest/download/KabeCam-TV.apk) | Android TV box, Chromecast with Google TV |
 
-### Chọn camera và ghim cửa sổ
+The device you watch on must be on the same network as the recorder. Remote viewing over the internet is not supported.
 
-- Nút chọn kênh (**Tất cả kênh**) trên thanh tiêu đề: đánh dấu những camera muốn xem. Khi xem lại, nút này nằm bên trái hàng nút điều khiển. Lựa chọn dùng chung cho cả hai chế độ và được nhớ cho lần sau.
-- Nút **Ghim** (`⌘P`): cửa sổ luôn nổi trên các app khác, kể cả khi chuyển sang màn hình ảo (Space) khác. Bấm lần nữa để bỏ ghim. Cửa sổ hẹp thì các nút thu lại còn biểu tượng.
+## Setup
 
-### Xem lại
+### Mac
 
-Nút **Xem lại** trên thanh tiêu đề (`⌘R`) mở bản ghi của 5 phút trước, tất cả camera cùng lúc.
+1. Open the DMG and drag **KabeCam** to Applications.
+2. Install ffmpeg: `brew install ffmpeg`
+3. The app is not notarized, so macOS blocks it the first time. Go to **System Settings → Privacy & Security** and click **Open Anyway**.
+4. Allow local network access when asked.
+5. Enter the recorder's serial number, user name and password, then click **Đăng nhập** (Sign in).
 
-- Thanh thời gian tô xanh những lúc có ghi hình. Bấm hoặc kéo để chọn giờ, rê chuột để xem giờ.
-  Lăn chuột trên thanh (hoặc bấm 4 giờ / 1 giờ / 15 phút) để phóng to, vuốt ngang để dời.
-- Gõ giờ vào ô giờ rồi Enter: `14`, `14:30`, `1430`, `14h30` đều được.
-- `‹ ›` đổi ngày. `1× 2× 4× 8×` tua nhanh.
-- Phím cách: dừng / phát. `←` `→`: lùi / tới 10 giây, giữ Shift: 1 phút.
-- `0`: tất cả camera, `1`–`9`: phóng to một camera (hoặc bấm đúp vào camera, bấm đúp lần nữa để quay lại).
-- **Chụp ảnh** lưu hình đang xem vào `Ảnh/KabeCam`.
-- Hết bản ghi thì tự sang đoạn kế tiếp. Bấm **Trực tiếp** để quay lại.
+Your details are saved and filled in next time.
 
-Nếu đồng hồ của đầu ghi lệch giờ thật hơn 1 phút, app hiện dải cam báo lệch bao nhiêu, kèm nút
-**Chỉnh giờ đầu ghi** (đặt giờ và múi giờ theo máy tính, rồi bật tự chỉnh giờ qua Internet). Camera nào lấy giờ
-từ đầu ghi sẽ hiện giờ khác camera tự lấy giờ, nên giờ in trên hình các kênh không khớp nhau.
-Bản ghi đã có vẫn giữ giờ cũ.
+### Windows
 
-Icon camera trên thanh menu: mở app, đánh dấu camera muốn xem, ghim, Cài đặt, Giới thiệu, thoát. Đóng cửa sổ thì app ngừng tải video nhưng vẫn nằm trên thanh menu.
+The Windows version has no sign-in screen; it reads your account from the `.env` file next to `KabeCam.exe`.
 
-Nút **Cài đặt** ở góc trên bên phải (`⌘,`). `⌘L` đăng xuất, `⌘F` toàn màn hình, `⌘Q` thoát.
+1. Unzip `KabeCam-Windows.zip`.
+2. Open `.env` in Notepad, fill in `SN`, `CAMERA_USER` and `CAMERA_PASSWORD`, and save.
+3. Double-click `KabeCam.exe`. Close the black window to quit.
 
-Muốn có app để mở từ Applications: chạy `./build.sh` rồi kéo `build/KabeCam.app` vào Applications. Lần đầu mở, chọn **Allow** khi macOS hỏi quyền truy cập mạng nội bộ.
+If SmartScreen warns you, choose **More info → Run anyway**.
+Other settings (`CAMERA_CHANNELS`, `CAMERA_SUBTYPE`, `ASPECT`) are in the same file.
 
-### Yêu cầu
+### Android TV
 
-- Mac ở cùng mạng nhà với đầu ghi / camera (xem từ xa qua SN chưa hỗ trợ)
-- `ffmpeg` (`brew install ffmpeg`)
-- Command Line Tools (`xcode-select --install`)
+1. Install the **Downloader** app from Google Play on your TV.
+2. In the TV settings, allow Downloader to install unknown apps.
+3. In Downloader, enter the link to `KabeCam-TV.apk` above and install it. (Or copy the APK over on a USB stick.)
+4. Open KabeCam and sign in. It remembers you afterwards.
 
-## Windows
+With the remote: arrows to select a camera, **OK** to enlarge it in HD or go back to the grid, **Back** for the previous screen.
 
-Bản Windows không có màn đăng nhập, tài khoản nằm trong file `.env` cạnh `KabeCam.exe`.
+## Using KabeCam
 
-1. Giải nén `KabeCam-Windows.zip`.
-2. Mở file `.env` bằng Notepad, điền `SN`, `CAMERA_USER`, `CAMERA_PASSWORD` rồi lưu.
-3. Bấm đúp `KabeCam.exe`. Đóng cửa sổ đen để tắt.
+The buttons are labelled in Vietnamese:
 
-Muốn đổi cài đặt cũng sửa file `.env` đó (`CAMERA_SUBTYPE`, `ASPECT`, `CAMERA_CHANNELS`).
+| Button | Meaning | Mac | Windows |
+|---|---|---|---|
+| **Ghim** | Pin the window on top | `⌘P` | `P` |
+| **Tất cả kênh** | Choose which cameras to show | | |
+| **Xem lại** | Playback | `⌘R` | `R` |
+| **Trực tiếp** | Back to live view | `⌘R` | `Esc` |
+| **Chụp ảnh** | Save a snapshot (Mac: `Pictures/KabeCam`, Windows: `Downloads`) | | |
+| **Cài đặt** | Settings: quality, aspect ratio, number of cameras | `⌘,` | |
+| **Đăng xuất** | Sign out | `⌘L` | |
 
-Ở góc trên bên phải có nút chọn kênh (đánh dấu một hay nhiều camera) và nút **📌 Ghim** (phím `P`) để cửa sổ luôn nổi trên các app khác. Khi xem lại, hai nút này nằm ở hàng nút điều khiển. Cửa sổ nhỏ thì rê chuột vào mới thấy nút.
+On Mac, `⌘F` toggles full screen. KabeCam also lives in the menu bar: closing the window stops the video but keeps the icon there.
 
-Nút **⟲ Xem lại** ở góc trên bên phải (phím `R`) mở phần xem lại, giống bản Mac (xem mục [Xem lại](#xem-lại)).
-Ảnh chụp được lưu vào thư mục Tải xuống. `Esc` để quay lại xem trực tiếp.
+### Playback
 
-Máy Windows phải cùng mạng nội bộ với đầu ghi. Nếu Windows hiện cảnh báo SmartScreen, chọn **More info → Run anyway**.
+Playback opens five minutes ago, with all selected cameras in sync.
 
-### Tự đóng gói
+- The timeline is green where there is a recording. Click or drag to pick a time.
+- Scroll on the timeline to zoom in, swipe sideways to move.
+- Type a time and press Enter: `14`, `14:30`, `1430` and `14h30` all work.
+- `‹ ›` changes the day. `1× 2× 4× 8×` changes the speed.
+- `Space` plays or pauses. `←` `→` skip 10 seconds, or 1 minute with `Shift`.
+- `1`–`9` enlarges one camera, `0` shows all of them.
 
-Cần Go (`brew install go`).
+If the recorder's clock is more than a minute off, an orange bar says by how much. **Chỉnh giờ đầu ghi** (Fix recorder clock)
+sets its time and time zone from your computer and turns on internet time sync. Existing recordings keep their old timestamps.
+
+## Troubleshooting
+
+| Message | Meaning | What to do |
+|---|---|---|
+| Sai tên đăng nhập hoặc mật khẩu | Wrong user name or password | Enter them again. KabeCam doesn't retry by itself, so your account won't get locked. |
+| Không tìm thấy SN này | Serial number not found | Check `SN` and that you're on the same network. If you know the IP address, set `CAMERA_HOST`. |
+| Không kết nối được | Can't connect | Check that the recorder is on and on the same network. |
+| Không có kênh này | No such channel | Remove that number from `CAMERA_CHANNELS`. |
+
+## Build from source
+
+All builds are made on a Mac.
+
+**Mac** (needs Command Line Tools: `xcode-select --install`)
 
 ```sh
-./build-windows.sh --public   # bản công khai, .env để trống
-./build-windows.sh            # gắn sẵn tài khoản trong .env
+./run.command            # build and run, using .env in this folder
+./build.sh               # build/KabeCam.app
+./build.sh --release     # also dist/KabeCam-Mac.dmg and .zip
 ```
 
-> **Chú ý:** bản gắn sẵn tài khoản chứa mật khẩu. Thư mục `dist/` đã được `.gitignore` bỏ qua, đừng đưa nó lên GitHub hay gửi cho người khác.
+**Windows** (needs Go: `brew install go`)
 
-Phần phát video trên Windows dùng [go2rtc](https://github.com/AlexxIT/go2rtc) (giấy phép MIT).
+```sh
+./build-windows.sh --public   # empty .env, for sharing
+./build-windows.sh            # with the account from your .env built in
+```
 
-## Android TV
-
-Dùng cho FPT Play Box, Chromecast có Google TV (loại có remote) và các TV box chạy Android TV.
-
-### Cài đặt
-
-1. Trên TV, vào CH Play cài app **Downloader**.
-2. Trong Cài đặt của TV, cho phép Downloader cài ứng dụng không rõ nguồn gốc.
-3. Mở Downloader, nhập link file `KabeCam-TV.apk` ở mục [Releases](../../releases/latest), bấm Cài đặt.
-
-Hoặc chép file APK vào USB rồi cắm vào box.
-
-Mở KabeCam, nhập số SN, tên đăng nhập, mật khẩu. Lần sau app vào thẳng. TV box phải cùng mạng nhà với đầu ghi.
-
-Remote: mũi tên để chọn camera, **OK** để phóng to HD hoặc thu nhỏ, **Quay lại** để về màn trước.
-
-### Tự build
+**Android TV**
 
 ```sh
 brew install openjdk@21 gradle
 brew install --cask android-commandlinetools
 sdkmanager --sdk_root=/opt/homebrew/share/android-commandlinetools "platforms;android-36" "build-tools;36.0.0"
 
-./build-tv.sh             # bản công khai, có màn đăng nhập
-./build-tv.sh --private   # gắn sẵn tài khoản trong .env
+./build-tv.sh             # with a sign-in screen, for sharing
+./build-tv.sh --private   # with the account from your .env built in
 ```
 
-> **Chú ý:** bản `--private` chứa mật khẩu, chỉ cài lên TV của bạn.
+The first build creates a signing key in `~/.kabecam/`. Back it up: without it, new versions can't be installed over old ones.
 
-Lần build đầu, khoá ký app được tạo trong `~/.kabecam/`. Hãy sao lưu thư mục này: mất khoá thì bản mới không cài đè được lên bản cũ.
+> **Warning:** builds with your account built in contain your password. Don't share them. `.env` and `dist/` are ignored by git.
 
-## Khi bị lỗi
+## Credits
 
-| Thông báo | Cách xử lý |
-|---|---|
-| Sai tên đăng nhập hoặc mật khẩu | Nhập lại. App không tự thử lại để tài khoản không bị khoá. |
-| Không tìm thấy SN này | Kiểm tra `SN`, Mac có cùng mạng nhà không. Nếu biết IP thì điền `CAMERA_HOST`. |
-| Không kết nối được | Kiểm tra đầu ghi đang bật, Mac có cùng mạng không. |
-| Không có kênh này | Bỏ số kênh đó khỏi `CAMERA_CHANNELS`. |
-
-File `.env` chứa mật khẩu, đã được `.gitignore` bỏ qua.
+Video playback on Windows uses [go2rtc](https://github.com/AlexxIT/go2rtc) by Alexey Khit (MIT License).
