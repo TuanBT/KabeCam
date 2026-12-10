@@ -1,0 +1,8 @@
+.env
+build/
+# Bản Windows đóng gói sẵn, có mật khẩu bên trong
+dist/
+vendor/
+.DS_Store
+.gradle/
+local.properties

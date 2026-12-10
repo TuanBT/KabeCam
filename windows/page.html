@@ -1,0 +1,974 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>KabeCam</title>
+<link rel="icon" href="/icon.png">
+<style>
+:root { color-scheme: dark; }
+body { margin: 0; overflow: hidden; background: #000; color: #e6e6e6; font: 14px "Segoe UI", system-ui, sans-serif; user-select: none; }
+button, select, input { font: inherit; color: #e6e6e6; background: #2d2d2d; border: 1px solid #474747; border-radius: 6px; padding: 5px 10px; }
+button { cursor: pointer; }
+button:hover:not(:disabled) { background: #3b3b3b; }
+button:disabled { opacity: .35; cursor: default; }
+button.on { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+[hidden] { display: none !important; }
+
+.grid { display: grid; gap: 2px; height: 100%; background: #000; }
+.cell { position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #000; }
+.box { position: relative; }
+.box > video-stream, .box video { display: block; width: 100%; height: 100%; }
+.cell video { object-fit: fill; }
+video-stream .mode { display: none; }  /* chữ "MSE" của go2rtc */
+.box canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cell > span { position: absolute; top: 8px; left: 8px; padding: 2px 6px; color: #fff; background: #0009; z-index: 2; }
+.cell.zoom { position: fixed; inset: 0; z-index: 5; }
+
+#live { position: fixed; inset: 0; }
+#liveTools { position: fixed; top: 10px; right: 10px; z-index: 10; display: flex; gap: 8px; }
+#liveTools > button, #liveTools .picker > button { background: #000b; border-color: #fff4; }
+#liveTools > button.on { background: #1f6feb; border-color: #1f6feb; }
+/* Cửa sổ nhỏ (ví dụ ghim ở một góc): nút nhỏ lại và chỉ hiện khi rê chuột vào, để không che hình. */
+@media (max-width: 640px) {
+  #liveTools { gap: 4px; top: 4px; right: 4px; opacity: 0; transition: opacity .2s; }
+  #liveTools button { padding: 2px 7px; font-size: 12px; }
+  body:hover #liveTools, #liveTools:focus-within { opacity: 1; }
+}
+
+/* Nút chọn kênh và bảng đánh dấu của nó */
+.picker { position: relative; display: inline-flex; }
+.menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; display: flex; flex-direction: column; min-width: 160px;
+        max-height: 60vh; overflow-y: auto; padding: 6px; background: #262626; border: 1px solid #474747; border-radius: 8px; box-shadow: 0 6px 20px #000a; }
+.picker.up .menu { top: auto; bottom: calc(100% + 4px); right: auto; left: 0; }
+.menu label { display: flex; flex-shrink: 0; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 4px; white-space: nowrap; cursor: pointer; }
+.menu label:hover { background: #3b3b3b; }
+.menu input { width: 15px; height: 15px; margin: 0; accent-color: #1f6feb; }
+.menu hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid #474747; }
+
+#playback { position: fixed; inset: 0; display: flex; flex-direction: column; background: #1e1e1e; }
+#banner { display: flex; gap: 12px; align-items: center; padding: 6px 14px; background: #4a3512; color: #ffd28a; }
+#banner span { flex: 1; }
+#screen { flex: 1; min-height: 0; position: relative; }
+#message { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 6px 14px;
+           background: #000b; color: #fff; font-size: 16px; z-index: 6; pointer-events: none; white-space: nowrap; }
+#message:empty { display: none; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; padding: 10px 14px 4px; }
+.group { display: inline-flex; gap: 4px; align-items: center; margin: 0 6px; }
+#play { width: 44px; font-size: 15px; }
+#time { width: 96px; text-align: center; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#timeline { display: block; width: calc(100% - 28px); height: 58px; margin: 2px 14px 0; cursor: pointer; }
+.bottom { display: flex; gap: 16px; justify-content: space-between; align-items: center; padding: 4px 14px 8px; color: #999; font-size: 12px; }
+.bottom button { padding: 2px 8px; font-size: 12px; }
+.bottom span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+
+<div id="live">
+  <main class="grid" id="liveGrid"></main>
+  <div id="liveTools">
+    <button class="pin" title="Ghim cửa sổ luôn nổi trên cùng (phím P)">📌 Ghim</button>
+    <span class="picker" id="livePicker"></span>
+    <button id="openPlayback" title="Xem lại bản ghi (phím R)">⟲ Xem lại</button>
+  </div>
+</div>
+
+<div id="playback" hidden>
+  <div id="banner" hidden><span id="bannerText"></span><button id="fixClock">Chỉnh giờ đầu ghi</button></div>
+  <div id="screen"><main class="grid" id="playGrid"></main><div id="message"></div></div>
+  <div class="controls">
+    <span class="picker up" id="playPicker"></span>
+    <span class="group">
+      <button id="previousDay" title="Ngày trước">‹</button>
+      <input id="date" type="date">
+      <button id="nextDay" title="Ngày sau">›</button>
+    </span>
+    <span class="group">
+      <button id="back" title="Lùi 10 giây (←, giữ Shift: 1 phút)">« 10s</button>
+      <button id="play" title="Phát / tạm dừng (phím cách)">❚❚</button>
+      <button id="forward" title="Tới 10 giây (→, giữ Shift: 1 phút)">10s »</button>
+    </span>
+    <span class="group" id="speeds" title="Tốc độ phát. Từ 2× trở lên đầu ghi chỉ gửi vài hình mỗi giây."></span>
+    <input id="time" placeholder="giờ:phút" title="Gõ giờ rồi bấm Enter để nhảy tới, ví dụ 14:30">
+    <span class="group">
+      <button id="photo" title="Lưu hình đang xem vào thư mục Tải xuống">📷 Chụp ảnh</button>
+      <button id="openLive" title="Quay lại xem trực tiếp (phím Esc)">● Trực tiếp</button>
+      <button class="pin" title="Ghim cửa sổ luôn nổi trên cùng (phím P)">📌 Ghim</button>
+    </span>
+  </div>
+  <canvas id="timeline"></canvas>
+  <div class="bottom">
+    <span class="group" id="zooms" title="Phóng to thanh thời gian. Cũng có thể lăn chuột trên thanh."></span>
+    <span>Phím cách: dừng/phát &nbsp; ← →: 10 giây &nbsp; Shift + ← →: 1 phút &nbsp; Lăn chuột trên thanh thời gian để phóng to</span>
+  </div>
+</div>
+
+<script type="module">
+import '/video-stream.js';
+
+const { name, channels, aspect } = await (await fetch('/config.json')).json();
+// Các cỡ hình mà đầu ghi bóp ngang từ 16:9 để tiết kiệm băng thông.
+const squeezed = ['704x576', '704x480', '352x288', '352x240', '960x576', '960x480'];
+const $ = id => document.getElementById(id);
+const post = url => fetch(url, { method: 'POST', headers: { 'X-KabeCam': '1' } });
+document.title = name;
+
+/** Một ô camera, giữ đúng tỉ lệ hình. `still` giữ lại hình cuối khi dừng. */
+function makeCell(parent, channel) {
+  const cell = document.createElement('div');
+  cell.className = 'cell';
+  const box = document.createElement('div');
+  box.className = 'box';
+  const still = document.createElement('canvas');
+  still.hidden = true;
+  const label = document.createElement('span');
+  box.append(still);
+  cell.append(box, label);
+  parent.append(cell);
+  const view = { cell, box, still, label, channel, video: null };
+  view.setLabel = status => { label.textContent = 'Kênh ' + channel + (status ? ' · ' + status : ''); };
+  view.setLabel('');
+  view.fit = () => {
+    const video = view.video;
+    const width = video?.videoWidth || still.width;
+    const height = video?.videoHeight || still.height;
+    let ratio = 16 / 9;
+    if (aspect === '4:3') ratio = 4 / 3;
+    else if (aspect === 'fill') ratio = cell.clientWidth / cell.clientHeight;
+    else if (aspect === 'auto' && width && height && !squeezed.includes(`${width}x${height}`)) ratio = width / height;
+    const w = Math.min(cell.clientWidth, cell.clientHeight * ratio);
+    box.style.width = `${w}px`;
+    box.style.height = `${w / ratio}px`;
+  };
+  new ResizeObserver(view.fit).observe(cell);
+  view.attach = player => {
+    box.prepend(player);
+    view.video = player.video;
+    player.video.controls = false;
+    player.video.muted = true;
+    player.video.addEventListener('loadedmetadata', view.fit);
+    player.video.addEventListener('resize', view.fit);
+    view.fit();
+  };
+  return view;
+}
+
+function layout(grid, count) {
+  const columns = Math.ceil(Math.sqrt(count));
+  const rows = Math.ceil(count / columns);
+  grid.style.gridTemplate = `repeat(${rows}, minmax(0, 1fr)) / repeat(${columns}, minmax(0, 1fr))`;
+}
+
+// ───────────── Chọn kênh ─────────────
+
+// Nhớ bằng cookie vì mỗi lần mở app dùng một cổng khác (localStorage sẽ mất).
+const readCookie = key => document.cookie.split('; ').find(c => c.startsWith(key + '='))?.slice(key.length + 1) ?? '';
+const writeCookie = (key, value) => { document.cookie = `${key}=${value}; max-age=31536000; path=/; SameSite=Strict`; };
+
+/** Các kênh đang chọn, dùng chung cho xem trực tiếp và xem lại. */
+const remembered = readCookie('kabecam_channels').split('.').map(Number);
+let selected = channels.filter(ch => remembered.includes(ch));
+if (!selected.length) selected = [...channels];
+
+const pickers = [];
+
+/** Nút chọn kênh: bấm để mở bảng đánh dấu, chọn được nhiều camera cùng lúc. */
+function makePicker(root, onChange) {
+  const button = document.createElement('button');
+  button.title = 'Chọn các camera muốn xem (chọn được nhiều camera)';
+  const menu = document.createElement('div');
+  menu.className = 'menu';
+  menu.hidden = true;
+  const item = (text, change) => {
+    const label = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.onchange = () => { box.blur(); change(box.checked); };
+    label.append(box, text);
+    menu.append(label);
+    return box;
+  };
+  const all = item('Tất cả camera', () => onChange([...channels]));
+  menu.append(document.createElement('hr'));
+  const boxes = channels.map(channel => item('Kênh ' + channel, checked =>
+    onChange(channels.filter(ch => ch === channel ? checked : selected.includes(ch)))));
+  button.onclick = () => { menu.hidden = !menu.hidden; button.blur(); };
+  root.append(button, menu);
+  pickers.push({
+    root,
+    menu,
+    show() {
+      const everything = selected.length === channels.length;
+      all.checked = everything;
+      boxes.forEach((box, i) => {
+        box.checked = selected.includes(channels[i]);
+        box.disabled = box.checked && selected.length === 1; // phải còn ít nhất một camera
+      });
+      const text = everything ? 'Tất cả kênh' : selected.length <= 3 ? 'Kênh ' + selected.join(', ') : `${selected.length} kênh`;
+      button.textContent = `▦ ${text} ▾`;
+    },
+  });
+}
+
+function select(list) {
+  selected = list;
+  writeCookie('kabecam_channels', list.length === channels.length ? '' : list.join('.'));
+  pickers.forEach(picker => picker.show());
+}
+
+/** Đóng bảng chọn kênh đang mở; trả về true nếu có bảng vừa được đóng. */
+function closeMenus(except) {
+  let closed = false;
+  for (const { root, menu } of pickers) {
+    if (!menu.hidden && !root.contains(except)) {
+      menu.hidden = true;
+      closed = true;
+    }
+  }
+  return closed;
+}
+document.addEventListener('pointerdown', e => closeMenus(e.target));
+
+// ───────────── Ghim ─────────────
+
+let pinned = false;
+let pinning = false;
+
+/** Giữ cửa sổ luôn nổi trên cùng. Trang web không tự làm được nên nhờ KabeCam.exe:
+ *  đổi tiêu đề thành một mã riêng trong chốc lát để chương trình tìm ra đúng cửa sổ này. */
+async function setPinned(on) {
+  if (pinning) return false;
+  pinning = true;
+  const marker = 'KabeCam-' + Math.random().toString(36).slice(2, 10);
+  document.title = marker;
+  let ok = false;
+  try { ok = (await (await post(`/api/pin?on=${on ? 1 : 0}&marker=${marker}`)).json()).ok; } catch {}
+  document.title = name;
+  pinning = false;
+  if (ok) {
+    pinned = on;
+    writeCookie('kabecam_pin', on ? '1' : '');
+    showPinned();
+  }
+  return ok;
+}
+
+function showPinned(text) {
+  for (const button of document.querySelectorAll('.pin')) {
+    button.classList.toggle('on', pinned);
+    button.textContent = text ?? (pinned ? '📌 Đã ghim' : '📌 Ghim');
+  }
+}
+
+async function togglePin() {
+  if (pinning) return;
+  if (await setPinned(!pinned)) return;
+  showPinned('Không ghim được');
+  setTimeout(showPinned, 3000);
+}
+
+for (const button of document.querySelectorAll('.pin')) button.onclick = () => { button.blur(); togglePin(); };
+
+// ───────────── Xem trực tiếp ─────────────
+
+let liveZoom = null;
+const liveViews = new Map(); // kênh -> ô đang xem trực tiếp
+
+function liveCamera(parent, channel, stream) {
+  const view = makeCell(parent, channel);
+  const player = document.createElement('video-stream');
+  player.mode = 'mse';
+  view.attach(player);
+  player.src = new URL('/api/ws?src=' + stream, location.href);
+  return view;
+}
+
+/** Bấm đúp: xem một camera ở chất lượng HD. Bấm đúp lần nữa để quay lại. */
+function zoomIn(channel) {
+  const big = liveCamera(document.body, channel, `cam${channel}hd`).cell;
+  big.classList.add('zoom');
+  liveZoom = { channel, cell: big };
+  big.ondblclick = zoomOut;
+}
+
+function zoomOut() {
+  liveZoom?.cell.remove();
+  liveZoom = null;
+}
+
+/** Thêm, bớt camera trong lưới cho khớp lựa chọn; camera đang phát thì để nguyên. */
+function startLive() {
+  const grid = $('liveGrid');
+  for (const [channel, view] of liveViews) {
+    if (selected.includes(channel)) continue;
+    view.cell.remove();
+    liveViews.delete(channel);
+  }
+  for (const channel of selected) {
+    if (liveViews.has(channel)) continue;
+    const view = liveCamera(grid, channel, `cam${channel}`);
+    view.cell.style.order = channels.indexOf(channel);
+    view.cell.ondblclick = () => zoomIn(channel);
+    liveViews.set(channel, view);
+  }
+  layout(grid, selected.length);
+  $('live').hidden = false;
+}
+
+function stopLive() {
+  zoomOut();
+  $('liveGrid').replaceChildren();
+  liveViews.clear();
+}
+
+// ───────────── Xem lại ─────────────
+
+const SPEEDS = [1, 2, 4, 8];
+const ZOOMS = [
+  { seconds: 86400, title: '24 giờ', major: 7200, minor: 3600 },
+  { seconds: 14400, title: '4 giờ', major: 1800, minor: 600 },
+  { seconds: 3600, title: '1 giờ', major: 600, minor: 60 },
+  { seconds: 900, title: '15 phút', major: 120, minor: 30 },
+];
+const pad = n => String(n).padStart(2, '0');
+const clock = (s, seconds = true) => `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}` + (seconds ? `:${pad(s % 60)}` : '');
+const dateText = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const durationText = s => [s >= 3600 && `${Math.floor(s / 3600)} giờ`, s % 3600 >= 60 && `${Math.floor(s / 60) % 60} phút`,
+                           s < 3600 && s % 60 && `${s % 60} giây`].filter(Boolean).join(' ');
+
+function merge(spans) {
+  const result = [];
+  for (const [a, b] of [...spans].sort((x, y) => x[0] - y[0])) {
+    const last = result[result.length - 1];
+    if (last && a <= last[1] + 5) last[1] = Math.max(last[1], b);
+    else result.push([a, b]);
+  }
+  return result;
+}
+
+/** Thanh thời gian: xanh là có ghi hình, vạch trắng là chỗ đang xem. */
+class Timeline {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.spans = [];
+    this.position = 0;
+    this.now = null;
+    this.zoom = 0;
+    this.start = 0;
+    this.hover = null;
+    this.dragging = null;
+    this.onPick = () => {};
+    this.onDrag = () => {};
+    this.onZoom = () => {};
+    new ResizeObserver(() => this.draw()).observe(canvas);
+    canvas.addEventListener('mousemove', e => { if (this.dragging === null) { this.hover = this.secondAt(e); this.draw(); } });
+    canvas.addEventListener('mouseleave', () => { this.hover = null; this.draw(); });
+    canvas.addEventListener('mousedown', e => {
+      e.preventDefault();
+      const move = ev => { this.dragging = this.secondAt(ev); this.onDrag(this.dragging); this.draw(); };
+      const up = ev => {
+        window.removeEventListener('mousemove', move);
+        window.removeEventListener('mouseup', up);
+        const second = this.secondAt(ev);
+        this.dragging = null;
+        this.draw();
+        this.onPick(second);
+      };
+      window.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', up);
+      move(e);
+    });
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) {
+        // Vuốt ngang (hoặc Shift + lăn): dời đoạn đang hiện.
+        const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        this.start += Math.round(delta / this.width * this.visible);
+        this.clamp();
+      } else if (e.deltaY) {
+        // Lăn lên: phóng to quanh con trỏ.
+        this.setZoom(this.zoom + (e.deltaY < 0 ? 1 : -1), { second: this.secondAt(e), x: this.xOf(e) });
+      }
+      this.hover = this.secondAt(e);
+      this.draw();
+    }, { passive: false });
+  }
+  get width() { return Math.max(1, this.canvas.clientWidth); }
+  get visible() { return ZOOMS[this.zoom].seconds; }
+  xOf(e) { return e.clientX - this.canvas.getBoundingClientRect().left; }
+  secondAt(e) { return Math.min(86399, Math.max(0, this.start + Math.floor(this.xOf(e) / this.width * this.visible))); }
+  x(second) { return (second - this.start) / this.visible * this.width; }
+  clamp() { this.start = Math.min(Math.max(0, this.start), 86400 - this.visible); }
+  setZoom(level, anchor) {
+    this.zoom = Math.min(Math.max(0, level), ZOOMS.length - 1);
+    this.start = anchor ? anchor.second - Math.round(anchor.x / this.width * this.visible) : this.position - this.visible / 2;
+    this.clamp();
+    this.onZoom(this.zoom);
+    this.draw();
+  }
+  update(values) {
+    Object.assign(this, values);
+    // Chỗ đang xem chạy ra ngoài đoạn đang hiện thì dời theo, trừ khi đang rê chuột trên thanh.
+    if (this.hover === null && this.dragging === null &&
+        (this.position < this.start || this.position > this.start + this.visible * 0.95)) {
+      this.start = this.position - this.visible / 2;
+      this.clamp();
+    }
+    this.draw();
+  }
+  draw() {
+    const canvas = this.canvas;
+    const ratio = window.devicePixelRatio || 1;
+    const width = this.width;
+    const height = canvas.clientHeight;
+    canvas.width = width * ratio;
+    canvas.height = height * ratio;
+    const g = canvas.getContext('2d');
+    g.scale(ratio, ratio);
+    const top = 20, barHeight = 22;
+    const visibleEnd = this.start + this.visible;
+
+    g.save();
+    g.beginPath();
+    g.roundRect(0, top, width, barHeight, 4);
+    g.clip();
+    g.fillStyle = '#3a3a3a';
+    g.fillRect(0, top, width, barHeight);
+    g.fillStyle = '#2fb344';
+    for (const [a, b] of this.spans) {
+      if (b <= this.start || a >= visibleEnd) continue;
+      g.fillRect(this.x(a), top, Math.max(1, this.x(b) - this.x(a)), barHeight);
+    }
+    if (this.now !== null && this.now < visibleEnd) {
+      g.fillStyle = 'rgba(30, 30, 30, .6)';
+      g.fillRect(Math.max(0, this.x(this.now)), top, width, barHeight);
+    }
+    g.restore();
+
+    // Vạch chia và giờ
+    const scale = ZOOMS[this.zoom];
+    g.font = '10px "Segoe UI", system-ui, sans-serif';
+    g.textBaseline = 'top';
+    for (let tick = Math.floor(this.start / scale.minor) * scale.minor; tick <= visibleEnd; tick += scale.minor) {
+      const px = this.x(tick);
+      if (tick % scale.major === 0) {
+        g.fillStyle = '#777';
+        g.fillRect(px - 0.5, top + barHeight, 1, 4);
+        g.fillStyle = '#aaa';
+        const text = clock(tick, false);
+        const w = g.measureText(text).width;
+        g.fillText(text, Math.min(Math.max(0, px - w / 2), width - w), top + barHeight + 6);
+      } else {
+        g.fillStyle = '#555';
+        g.fillRect(px - 0.5, top + barHeight, 1, 2);
+      }
+    }
+
+    // Chỗ đang xem
+    const head = this.dragging ?? this.position;
+    if (head >= this.start && head <= visibleEnd) {
+      const px = this.x(head);
+      g.fillStyle = '#fff';
+      g.fillRect(px - 1, top - 3, 2, barHeight + 6);
+      g.beginPath();
+      g.moveTo(px - 5, top - 7);
+      g.lineTo(px + 5, top - 7);
+      g.lineTo(px, top - 1);
+      g.fill();
+    }
+
+    // Giờ dưới con trỏ
+    const mark = this.dragging ?? this.hover;
+    if (mark !== null) {
+      const px = this.x(mark);
+      if (this.dragging === null) {
+        g.fillStyle = 'rgba(255, 255, 255, .5)';
+        g.fillRect(px - 0.5, top, 1, barHeight);
+      }
+      g.font = '600 11px "Segoe UI", system-ui, sans-serif';
+      const text = clock(mark);
+      const w = g.measureText(text).width + 12;
+      const left = Math.min(Math.max(0, px - w / 2), width - w);
+      g.fillStyle = '#fff';
+      g.beginPath();
+      g.roundRect(left, 0, w, 16, 4);
+      g.fill();
+      g.fillStyle = '#000';
+      g.fillText(text, left + 6, 2);
+    }
+  }
+}
+
+const timeline = new Timeline($('timeline'));
+const state = {
+  focus: null,          // đang phóng to một kênh; null là xem các kênh đã chọn
+  spans: {},            // kênh -> [[giây bắt đầu, giây kết thúc]]
+  day: startOfDay(new Date()),
+  position: 0,
+  playing: false,
+  speed: 1,
+  offset: 0,            // giờ đầu ghi trừ giờ máy này, tính bằng giây
+  generation: 0,        // tăng mỗi lần đổi ngày hoặc dừng hẳn
+  players: [],
+  startedAt: 0,
+  segmentEnd: 0,
+  playSpeed: 1,
+  playStarted: 0,
+  retries: 0,
+};
+const views = {};
+const recorderNow = () => new Date(Date.now() + state.offset * 1000);
+const today = () => startOfDay(recorderNow());
+const isToday = () => state.day.getTime() === today().getTime();
+const channelsShown = () => state.focus === null ? selected : [state.focus];
+const shownSpans = () => merge(channelsShown().flatMap(ch => state.spans[ch] || []));
+const noRecordings = () => {
+  const shown = channelsShown();
+  if (shown.length === 1) return `Kênh ${shown[0]} không có bản ghi trong ngày này`;
+  return shown.length === channels.length ? 'Không có bản ghi trong ngày này' : 'Các kênh đã chọn không có bản ghi trong ngày này';
+};
+const nowSecond = () => Math.floor((recorderNow() - state.day) / 1000);
+
+// Các nút
+makePicker($('livePicker'), list => { zoomOut(); select(list); startLive(); });
+makePicker($('playPicker'), list => show(null, list));
+select(selected);
+for (const speed of SPEEDS) {
+  const button = document.createElement('button');
+  button.textContent = speed + '×';
+  button.onclick = () => { state.speed = speed; showSpeed(); if (state.playing) jump(state.position); };
+  $('speeds').append(button);
+}
+ZOOMS.forEach((zoom, i) => {
+  const button = document.createElement('button');
+  button.textContent = zoom.title;
+  button.onclick = () => timeline.setZoom(i);
+  $('zooms').append(button);
+});
+const showSpeed = () => [...$('speeds').children].forEach((b, i) => b.classList.toggle('on', SPEEDS[i] === state.speed));
+const showZoom = level => [...$('zooms').children].forEach((b, i) => b.classList.toggle('on', i === level));
+timeline.onZoom = showZoom;
+timeline.onPick = second => jump(second);
+timeline.onDrag = second => { $('time').value = clock(second); };
+showSpeed();
+showZoom(0);
+
+function message(text) { $('message').textContent = text; }
+
+function setPosition(second) {
+  state.position = second;
+  if (document.activeElement !== $('time')) $('time').value = clock(second);
+  timeline.update({ position: second, now: isToday() ? nowSecond() : null });
+}
+
+function refresh() {
+  timeline.update({ spans: shownSpans(), position: state.position, now: isToday() ? nowSecond() : null });
+  $('nextDay').disabled = state.day >= today();
+  $('date').max = dateText(today());
+  $('date').value = dateText(state.day);
+  $('play').textContent = state.playing ? '❚❚' : '▶';
+  if (document.activeElement !== $('time')) $('time').value = clock(state.position);
+}
+
+function showCameras() {
+  const grid = $('playGrid');
+  grid.replaceChildren();
+  layout(grid, channelsShown().length);
+  for (const channel of channelsShown()) {
+    const old = views[channel];
+    const view = makeCell(grid, channel);
+    if (old && !old.still.hidden) {
+      // Giữ hình cuối khi đổi cách xem.
+      view.still.width = old.still.width;
+      view.still.height = old.still.height;
+      view.still.getContext('2d').drawImage(old.still, 0, 0);
+      view.still.hidden = false;
+    }
+    // Bấm đúp: xem riêng camera này; bấm đúp lần nữa để về các camera đã chọn.
+    view.cell.ondblclick = () => show(state.focus === null ? channel : null);
+    views[channel] = view;
+  }
+}
+
+async function openPlayback() {
+  const focus = liveZoom?.channel ?? null;
+  stopLive();
+  $('live').hidden = true;
+  $('playback').hidden = false;
+  state.focus = focus;
+  state.spans = {};
+  showCameras();
+  message('Đang tìm bản ghi…');
+  const generation = ++state.generation;
+  const result = await (await fetch('/api/clock')).json();
+  if (generation !== state.generation) return;
+  if (result.wrongPassword) return message('Sai tên đăng nhập hoặc mật khẩu');
+  state.offset = result.ok ? result.offset : 0;
+  showBanner();
+  const recent = new Date(recorderNow() - 300000);
+  state.day = startOfDay(recent);
+  state.position = Math.floor((recent - state.day) / 1000);
+  load();
+}
+
+function closePlayback() {
+  state.generation++;
+  halt();
+  $('playback').hidden = true;
+  startLive();
+}
+
+function showBanner() {
+  const offset = Math.round(state.offset);
+  $('banner').hidden = Math.abs(offset) < 60;
+  $('bannerText').textContent = `⚠ Đồng hồ của đầu ghi đang ${offset > 0 ? 'nhanh' : 'chậm'} ${durationText(Math.abs(offset))} `
+    + 'so với giờ thật, nên giờ hiện trên các camera không khớp nhau.';
+}
+
+/** Hỏi những lúc có ghi hình của ngày đang xem, cho mọi camera, rồi phát. */
+async function load() {
+  halt();
+  const generation = ++state.generation;
+  state.spans = {};
+  refresh();
+  message('Đang tìm bản ghi…');
+  const result = await (await fetch('/api/recordings?date=' + dateText(state.day))).json();
+  if (generation !== state.generation) return;
+  if (result.wrongPassword) return message('Sai tên đăng nhập hoặc mật khẩu');
+  store(result);
+  if (!shownSpans().length) return message(noRecordings());
+  play(state.position);
+}
+
+function store(result) {
+  const elapsed = Math.min(86400, nowSecond());
+  for (const channel of channels) {
+    // null: không hỏi được, coi như có ghi hình cả ngày tới thời điểm hiện tại.
+    state.spans[channel] = result.channels[channel] ?? (elapsed > 0 ? [[0, elapsed]] : []);
+  }
+  refresh();
+}
+
+/** Đúng giờ nếu có bản ghi; rơi vào chỗ trống thì sang đoạn kế tiếp (hoặc cuối đoạn trước, khi lùi);
+ *  quá đoạn cuối thì xem 30 giây cuối. */
+function place(second, backwards = false) {
+  second = Math.min(Math.max(0, second), 86399);
+  const spans = shownSpans();
+  const inside = spans.find(([a, b]) => a <= second && second < b);
+  if (inside) return { span: inside, start: second };
+  if (backwards) {
+    const before = spans.filter(([, b]) => b <= second).pop();
+    if (before) return { span: before, start: Math.max(before[0], before[1] - 10) };
+  }
+  const next = spans.find(([a]) => a > second);
+  if (next) return { span: next, start: next[0] };
+  const last = spans[spans.length - 1];
+  return last ? { span: last, start: Math.max(last[0], last[1] - 30) } : null;
+}
+
+function stamp(second) {
+  return `${dateText(state.day)} ${clock(Math.min(second, 86399))}`;
+}
+
+function play(second, backwards = false) {
+  const target = place(second, backwards);
+  if (!target) return;
+  halt();
+  const generation = state.generation;
+  message('');
+  state.startedAt = target.start;
+  state.segmentEnd = Math.min(target.span[1], 86399);
+  state.playSpeed = state.speed;
+  state.playStarted = Date.now();
+  state.playing = true;
+  setPosition(target.start);
+  refresh();
+  for (const channel of channelsShown()) {
+    const view = views[channel];
+    view.setLabel('Đang tải…');
+    const query = new URLSearchParams({ channel, start: stamp(state.startedAt), end: stamp(state.segmentEnd), speed: state.playSpeed });
+    post('/api/playback/open?' + query).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(({ stream }) => {
+      if (generation !== state.generation || !state.playing) {
+        post('/api/playback/close?stream=' + stream);
+        return;
+      }
+      // Khi tua, go2rtc rút ngắn khoảng cách giữa các hình nên cứ phát theo nhịp thường như xem
+      // trực tiếp; giờ đang xem lấy từ máy chủ (mốc thời gian gốc của đầu ghi).
+      const player = document.createElement('video-stream');
+      player.mode = 'mse';
+      player.background = true;
+      view.attach(player);
+      player.src = new URL('/api/ws?src=' + stream, location.href);
+      state.players.push({ channel, view, player, stream, base: null, mse: 0, mediaMax: -1, marks: [], max: 0, progressAt: 0, reset: false });
+    }).catch(() => view.setLabel('Không mở được'));
+  }
+}
+
+/** Dừng mọi camera, giữ lại hình cuối. */
+function halt() {
+  state.generation++;
+  for (const p of state.players) {
+    const video = p.player.video;
+    if (video && video.readyState >= 2 && video.videoWidth) {
+      p.view.still.width = video.videoWidth;
+      p.view.still.height = video.videoHeight;
+      p.view.still.getContext('2d').drawImage(video, 0, 0);
+      p.view.still.hidden = false;
+    }
+    // Trình phát ở chế độ chạy nền không tự đóng kết nối khi bị gỡ khỏi trang.
+    p.player.ondisconnect();
+    p.player.remove();
+    p.view.video = null;
+    post('/api/playback/close?stream=' + p.stream);
+  }
+  state.players = [];
+  state.playing = false;
+  $('play').textContent = '▶';
+}
+
+/** Hỏi máy chủ mỗi luồng đã nhận tới giây nào của bản ghi (dùng khi tua), rồi ghi lại cặp
+ *  (chỗ cuối trong bộ đệm của trình phát, giây của bản ghi) để biết hình đang hiện là giây nào. */
+let asking = false;
+async function askPositions() {
+  if (asking || !state.players.length) return;
+  asking = true;
+  const players = state.players;
+  try {
+    const query = new URLSearchParams(players.map(p => ['stream', p.stream]));
+    const result = await (await fetch('/api/playback/position?' + query)).json();
+    for (const p of players) {
+      const media = result[p.stream];
+      if (media === undefined) continue;
+      // Máy chủ kết nối lại thì đầu ghi phát lại từ đầu: nghĩa là đã hết đoạn.
+      if (media < p.mediaMax - 2) p.reset = true;
+      p.mediaMax = Math.max(p.mediaMax, media);
+      const buffered = p.player.video?.buffered;
+      if (p.reset || p.base === null || !buffered?.length || media < 0) continue;
+      const end = buffered.end(buffered.length - 1) - p.base;
+      const last = p.marks[p.marks.length - 1];
+      if (!last || (end > last[0] && media > last[1])) p.marks.push([end, media]);
+      if (p.marks.length > 400) p.marks.splice(0, 100);
+    }
+  } catch {}
+  asking = false;
+}
+
+/** Giây của bản ghi ứng với chỗ t trong bộ đệm của trình phát. */
+function mediaAt(p, t) {
+  const marks = p.marks;
+  if (!marks.length) return -1;
+  const i = marks.findIndex(([end]) => end >= t);
+  if (i < 0) return marks[marks.length - 1][1];
+  if (i === 0) return marks[0][1] * Math.max(0, t) / Math.max(marks[0][0], 0.001);
+  const [e0, m0] = marks[i - 1], [e1, m1] = marks[i];
+  return m0 + (m1 - m0) * (t - e0) / (e1 - e0);
+}
+
+/** Theo dõi giờ đang xem, hết đoạn, hoặc mất hình. */
+function tick() {
+  if (!state.playing) return;
+  const now = Date.now();
+  const fast = state.playSpeed > 1;
+  if (fast) askPositions();
+  let lead = -1;
+  for (const p of state.players) {
+    const video = p.player.video;
+    if (!video || !video.buffered.length) continue;
+    if (p.base === null) {
+      p.base = video.buffered.start(0);
+      p.view.still.hidden = true;
+      p.view.setLabel('');
+    }
+    const t = video.currentTime - p.base;
+    // Luồng tự chạy lại từ đầu: nghĩa là đã hết đoạn.
+    if (t < p.mse - 3) p.reset = true;
+    p.mse = Math.max(p.mse, t);
+    const value = fast ? mediaAt(p, t) : t;
+    if (!p.reset && value > p.max) {
+      p.max = value;
+      p.progressAt = now;
+    }
+    lead = Math.max(lead, p.max);
+  }
+  if (lead >= 0) {
+    const second = Math.min(state.segmentEnd, state.startedAt + Math.floor(lead));
+    if (second !== state.position) setPosition(second);
+  }
+  if (lead > 3) state.retries = 0;
+  for (const p of state.players) {
+    if (p.base === null && now - state.playStarted > 15000) p.view.setLabel('Không có bản ghi lúc này');
+  }
+  const progressAt = Math.max(state.playStarted, ...state.players.map(p => p.progressAt));
+  const reachedEnd = state.startedAt + lead >= state.segmentEnd - 1;
+  const allReset = state.players.length > 0 && state.players.every(p => p.reset || p.base === null) && lead > 0;
+  if (reachedEnd || allReset) return continueAfter(state.segmentEnd);
+  if (now - progressAt < (lead < 0 ? 20000 : 10000)) return;
+  // Không có hình mới một lúc.
+  const near = state.segmentEnd - Math.max(15, (state.segmentEnd - state.startedAt) * 0.1);
+  if (lead >= 0 && state.startedAt + lead >= near) return continueAfter(state.segmentEnd);
+  if (lead >= 0 && state.retries < 3) {
+    state.retries++;
+    return play(state.position);
+  }
+  halt();
+  message('Không phát được lúc này. Bấm ▶ để thử lại.');
+}
+setInterval(tick, 250);
+
+/** Hết một đoạn ghi hình: sang đoạn kế tiếp. Hôm nay thì có thể đã có thêm bản ghi mới. */
+async function continueAfter(end) {
+  halt();
+  const next = shownSpans().find(([a]) => a >= end);
+  if (next) return play(next[0]);
+  if (!isToday()) return message('Hết bản ghi của ngày này');
+  const generation = ++state.generation;
+  const result = await (await fetch('/api/recordings?date=' + dateText(state.day))).json();
+  if (generation !== state.generation) return;
+  store(result);
+  if (shownSpans().some(([, b]) => b > end + 5)) play(end);
+  else message('Đã xem tới lúc mới nhất');
+}
+
+function jump(second, backwards = false) {
+  if (!Object.keys(state.spans).length) return;
+  state.retries = 0;
+  if (!shownSpans().length) {
+    setPosition(second);
+    return message('Không có bản ghi');
+  }
+  play(second, backwards);
+}
+
+const seek = delta => jump(state.position + delta, delta < 0);
+
+/** Đổi các camera đang hiện (focus: phóng to một kênh), rồi phát tiếp từ chỗ đang xem. */
+function show(focus, list = selected) {
+  const before = channelsShown().join();
+  select(list);
+  state.focus = focus;
+  if (channelsShown().join() === before) return;
+  // Chưa tải xong danh sách bản ghi thì chỉ đổi lưới; tải xong sẽ tự phát.
+  const loaded = Object.keys(state.spans).length > 0;
+  if (loaded) halt();
+  showCameras();
+  refresh();
+  if (!loaded) return;
+  if (!shownSpans().length) message(noRecordings());
+  else play(state.position);
+}
+
+function changeDay(day) {
+  day = startOfDay(day);
+  if (day > today()) day = today();
+  if (day.getTime() === state.day.getTime()) return;
+  state.day = day;
+  state.retries = 0;
+  load();
+}
+
+/** "14", "14:30", "14:30:15", "1430", "14h30" -> giây kể từ 0 giờ. */
+function parseTime(text) {
+  const groups = text.split(/\D+/).filter(Boolean);
+  let numbers = groups.map(Number);
+  if (groups.length === 1 && groups[0].length >= 3 && groups[0].length <= 6) {
+    const digits = groups[0];
+    const hourDigits = digits.length % 2 ? 1 : 2;
+    numbers = [Number(digits.slice(0, hourDigits))];
+    for (let i = hourDigits; i < digits.length; i += 2) numbers.push(Number(digits.slice(i, i + 2)));
+  }
+  if (numbers.length < 1 || numbers.length > 3) return null;
+  const [h, m = 0, s = 0] = numbers;
+  return h < 24 && m < 60 && s < 60 ? h * 3600 + m * 60 + s : null;
+}
+
+function togglePause() {
+  if (state.playing) halt();
+  else jump(state.position);
+}
+
+function takePhoto() {
+  const time = clock(state.position).replaceAll(':', '.');
+  let saved = 0;
+  for (const channel of channelsShown()) {
+    const view = views[channel];
+    const video = view.video;
+    const source = video && video.readyState >= 2 && video.videoWidth ? video : (!view.still.hidden ? view.still : null);
+    if (!source) continue;
+    const canvas = document.createElement('canvas');
+    canvas.width = source.videoWidth || source.width;
+    canvas.height = source.videoHeight || source.height;
+    canvas.getContext('2d').drawImage(source, 0, 0);
+    canvas.toBlob(blob => {
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `Kênh ${channel} ${dateText(state.day)} ${time}.jpg`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    }, 'image/jpeg', 0.92);
+    saved++;
+  }
+  message(saved ? `Đã lưu ${saved} ảnh vào thư mục Tải xuống` : 'Chưa có hình để chụp');
+  setTimeout(() => { if ($('message').textContent.startsWith('Đã lưu') || $('message').textContent.startsWith('Chưa có')) message(''); }, 3000);
+}
+
+$('openPlayback').onclick = openPlayback;
+$('openLive').onclick = closePlayback;
+$('date').onchange = () => { if ($('date').value) changeDay(new Date($('date').value + 'T00:00')); $('date').blur(); };
+$('previousDay').onclick = () => changeDay(addDays(state.day, -1));
+$('nextDay').onclick = () => changeDay(addDays(state.day, 1));
+$('back').onclick = e => seek(e.shiftKey ? -60 : -10);
+$('forward').onclick = e => seek(e.shiftKey ? 60 : 10);
+$('play').onclick = togglePause;
+$('photo').onclick = takePhoto;
+$('time').onkeydown = e => {
+  if (e.key === 'Enter') {
+    const second = parseTime($('time').value);
+    if (second === null) {
+      $('time').value = clock(state.position);
+      return;
+    }
+    $('time').blur();
+    jump(second);
+  } else if (e.key === 'Escape') {
+    $('time').value = clock(state.position);
+    $('time').blur();
+  }
+};
+$('fixClock').onclick = async () => {
+  const now = new Date().toLocaleTimeString('vi-VN');
+  if (!confirm(`Đầu ghi sẽ được đặt theo giờ và múi giờ của máy này (${now}) và bật tự chỉnh giờ qua Internet. `
+    + 'Camera nhận giờ từ đầu ghi sẽ khớp lại sau ít phút. Bản ghi đã có vẫn giữ giờ cũ.\n\nChỉnh giờ đầu ghi?')) return;
+  $('fixClock').disabled = true;
+  $('bannerText').textContent = 'Đang chỉnh giờ…';
+  const result = await (await post('/api/clock/fix')).json();
+  $('fixClock').disabled = false;
+  if (!result.ok) {
+    $('bannerText').textContent = 'Không chỉnh được giờ. Hãy chỉnh trong phần cài đặt của đầu ghi.';
+    return;
+  }
+  state.offset = result.offset;
+  showBanner();
+  load();
+};
+
+window.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key === 'Escape' && closeMenus()) return;
+  if ($('playback').hidden) {
+    if (e.key === 'r' || e.key === 'R') openPlayback();
+    else if (e.key === 'p' || e.key === 'P') togglePin();
+    return;
+  }
+  if (['INPUT', 'SELECT'].includes(document.activeElement?.tagName) && e.key !== 'Escape') return;
+  if (e.key === ' ') togglePause();
+  else if (e.key === 'ArrowLeft') seek(e.shiftKey ? -60 : -10);
+  else if (e.key === 'ArrowRight') seek(e.shiftKey ? 60 : 10);
+  else if (e.key === 'Escape') closePlayback();
+  else if (e.key === 'p' || e.key === 'P') togglePin();
+  else if (e.key === '0') show(null, [...channels]);
+  else if (channels.includes(Number(e.key))) show(Number(e.key));
+  else return;
+  e.preventDefault();
+});
+
+startLive();
+if (readCookie('kabecam_pin')) setPinned(true);
+</script>

@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Khoá ký app nằm ngoài repo. Không có thì ký bằng khoá debug.
+def keyFile = new File(System.getProperty('user.home'), '.kabecam/keystore.properties')
+def key = new Properties()
+if (keyFile.exists()) {
+    keyFile.withInputStream { key.load(it) }
+}
+
+android {
+    namespace 'io.github.kabecam'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'io.github.kabecam'
+        minSdk 23
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    signingConfigs {
+        if (keyFile.exists()) {
+            release {
+                storeFile file(key.storeFile)
+                storePassword key.password
+                keyAlias 'kabecam'
+                keyPassword key.password
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig keyFile.exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    // Chỉ bản riêng mới truyền thư mục này vào (chứa account.env).
+    sourceSets {
+        main {
+            if (project.hasProperty('accountDir')) {
+                assets.srcDir project.property('accountDir')
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.media3:media3-exoplayer:1.11.1'
+    implementation 'androidx.media3:media3-exoplayer-rtsp:1.11.1'
+}
