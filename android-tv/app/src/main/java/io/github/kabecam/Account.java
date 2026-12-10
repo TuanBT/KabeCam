@@ -16,6 +16,8 @@ final class Account {
     /** Để trống thì app tự tìm theo SN. */
     String host = "";
     int port = 554;
+    /** Cổng web của đầu ghi, dùng để tìm bản ghi khi xem lại. */
+    int httpPort = 80;
     String user = "admin";
     String password = "";
     int cameras = 4;
@@ -30,6 +32,7 @@ final class Account {
         a.serial = saved.getString("serial", a.serial);
         a.host = saved.getString("host", a.host);
         a.port = saved.getInt("port", a.port);
+        a.httpPort = saved.getInt("httpPort", a.httpPort);
         a.user = saved.getString("user", a.user);
         a.password = saved.getString("password", a.password);
         a.cameras = saved.getInt("cameras", a.cameras);
@@ -41,6 +44,7 @@ final class Account {
                 .putString("serial", serial)
                 .putString("host", host)
                 .putInt("port", port)
+                .putInt("httpPort", httpPort)
                 .putString("user", user)
                 .putString("password", password)
                 .putInt("cameras", cameras)
@@ -73,6 +77,7 @@ final class Account {
         a.password = get(env, "CAMERA_PASSWORD", "");
         try {
             a.port = Integer.parseInt(get(env, "CAMERA_PORT", "554"));
+            a.httpPort = Integer.parseInt(get(env, "CAMERA_HTTP_PORT", "80"));
         } catch (NumberFormatException ignored) {
             // giữ cổng mặc định
         }

@@ -13,7 +13,9 @@ import java.net.SocketException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.text.SimpleDateFormat;
 import java.util.Collections;
+import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -30,6 +32,14 @@ final class Recorder {
     static String url(Account a, String host, int channel, boolean hd) {
         return "rtsp://" + Uri.encode(a.user) + ":" + Uri.encode(a.password) + "@" + host + ":" + a.port
                 + path(channel, hd);
+    }
+
+    /** Đường dẫn phát lại bản ghi từ lúc `from` tới `to` (giờ của đầu ghi). */
+    static String playbackUrl(Account a, String host, int port, int channel, long from, long to) {
+        SimpleDateFormat time = new SimpleDateFormat("yyyy_MM_dd_HH_mm_ss", Locale.US);
+        return "rtsp://" + Uri.encode(a.user) + ":" + Uri.encode(a.password) + "@" + host + ":" + port
+                + "/cam/playback?channel=" + channel
+                + "&starttime=" + time.format(new Date(from)) + "&endtime=" + time.format(new Date(to));
     }
 
     private static String path(int channel, boolean hd) {
@@ -137,7 +147,7 @@ final class Recorder {
         return m.find() ? m.group(1) : null;
     }
 
-    private static String md5(String text) {
+    static String md5(String text) {
         try {
             StringBuilder hex = new StringBuilder();
             for (byte b : MessageDigest.getInstance("MD5").digest(text.getBytes(StandardCharsets.UTF_8))) {

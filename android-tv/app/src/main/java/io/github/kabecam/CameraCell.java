@@ -23,12 +23,23 @@ import java.util.List;
 
 /** Một ô camera. Ô đang được remote chọn có viền vàng. */
 final class CameraCell extends FrameLayout implements Player.Listener {
+    /** Báo cho màn xem lại biết luồng bản ghi trong ô này ra sao. */
+    interface Recording {
+        void onFirstFrame(CameraCell cell);
+
+        /** Luồng đã dừng. error là null nếu đầu ghi phát hết đoạn. */
+        void onStopped(CameraCell cell, PlaybackException error);
+    }
+
     /** Các cỡ hình mà đầu ghi bóp ngang từ 16:9 để tiết kiệm băng thông. */
     private static final List<String> SQUEEZED =
             Arrays.asList("704x576", "704x480", "352x288", "352x240", "960x576", "960x480");
 
     private final int channel;
-    private final String url;
+    private String url;
+    /** Khác null khi ô đang phát bản ghi: có lỗi thì báo lại chứ không tự thử. */
+    private Recording recording;
+    private boolean frozen;
     private final SurfaceView video;
     private final TextView label;
     /** Bề rộng viền chọn. Video thụt vào trong vì vẽ đè lên SurfaceView sẽ bị cắt mất. */
@@ -82,10 +93,32 @@ final class CameraCell extends FrameLayout implements Player.Listener {
         video.layout(x, y, x + w, y + h);
     }
 
+    void playRecording(String url, Recording listener) {
+        stop();
+        this.url = url;
+        recording = listener;
+        start();
+    }
+
+    /** Dừng lại ở hình đang xem. */
+    void freeze() {
+        frozen = true;
+        if (player != null) player.setPlayWhenReady(false);
+    }
+
+    long positionMs() {
+        return player == null ? 0 : player.getCurrentPosition();
+    }
+
+    long bufferedMs() {
+        return player == null ? 0 : player.getTotalBufferedDuration();
+    }
+
     void start() {
         removeCallbacks(retry);
-        if (player != null) return;
-        show("Đang kết nối…");
+        if (player != null || url == null) return;
+        frozen = false;
+        show(recording == null ? "Đang kết nối…" : "Đang tải…");
         player = new ExoPlayer.Builder(getContext())
                 .setLoadControl(new DefaultLoadControl.Builder().setBufferDurationsMs(1000, 5000, 500, 1000).build())
                 .build();
@@ -119,17 +152,32 @@ final class CameraCell extends FrameLayout implements Player.Listener {
     @Override
     public void onRenderedFirstFrame() {
         show("");
-        Log.i("KabeCam", "Kênh " + channel + ": đang phát");
+        Log.i("KabeCam", "Kênh " + channel + ": đang phát" + (recording == null ? "" : " bản ghi"));
+        if (recording != null && !frozen) recording.onFirstFrame(this);
+    }
+
+    @Override
+    public void onPlaybackStateChanged(int state) {
+        if (state == Player.STATE_ENDED && recording != null && !frozen) recording.onStopped(this, null);
+    }
+
+    static boolean isWrongPassword(PlaybackException error) {
+        Throwable cause = error.getCause();
+        return String.valueOf(cause == null ? error.getMessage() : cause.getMessage()).contains("401");
     }
 
     @Override
     public void onPlayerError(PlaybackException error) {
-        Throwable cause = error.getCause();
-        String detail = String.valueOf(cause == null ? error.getMessage() : cause.getMessage());
-        // Không ghi detail ra log: có thể chứa địa chỉ kèm mật khẩu.
+        // Không ghi nội dung lỗi ra log: có thể chứa địa chỉ kèm mật khẩu.
         Log.w("KabeCam", "Kênh " + channel + ": " + error.getErrorCodeName());
+        if (recording != null) {
+            if (frozen) return; // đã tạm dừng, đầu ghi ngắt phiên cũng không sao
+            stop();
+            recording.onStopped(this, error);
+            return;
+        }
         stop();
-        if (detail.contains("401")) {
+        if (isWrongPassword(error)) {
             show("Sai mật khẩu"); // thử lại nhiều lần sẽ bị khoá tài khoản
             return;
         }
@@ -137,7 +185,7 @@ final class CameraCell extends FrameLayout implements Player.Listener {
         postDelayed(retry, 5000);
     }
 
-    private void show(String status) {
+    void show(String status) {
         label.setText(status.isEmpty() ? "Kênh " + channel : "Kênh " + channel + " · " + status);
     }
 }

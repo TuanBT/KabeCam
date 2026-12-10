@@ -2,7 +2,7 @@
 
 <h1 align="center">KabeCam</h1>
 
-<p align="center">Watch all your KBVision cameras at once on Mac, Windows and Android TV, over your own network.</p>
+<p align="center">Watch all your KBVision cameras at once on Mac, Windows, Android phones and Android TV, over your own network.</p>
 
 <p align="center">
   <a href="https://tuanbt.github.io/KabeCam/"><b>Website</b></a> ·
@@ -17,9 +17,10 @@ Screenshots use illustrated demo footage.
 ## Features
 
 - Live grid of all your cameras; double-click one to see it full size in HD
-- Tick one or several cameras to show, in both live view and playback *(Mac, Windows)*
+- Tick one or several cameras to show, in live view *(Mac, Windows)* and playback
 - Pin the window so it stays above other apps *(Mac, Windows)*
-- Playback from the recorder's disk with a timeline, up to 8× speed *(Mac, Windows)*
+- Playback from the recorder's disk with a timeline, up to 8× speed
+- Works on Android phones held upright or sideways, and with a TV remote
 - Finds your recorder by serial number, so you don't need to know its IP address
 - Choose picture quality, aspect ratio and number of cameras
 
@@ -35,7 +36,7 @@ Screenshots use illustrated demo footage.
 |---|---|---|
 | Mac | [KabeCam-Mac.dmg](https://github.com/TuanBT/KabeCam/releases/latest/download/KabeCam-Mac.dmg) (or [.zip](https://github.com/TuanBT/KabeCam/releases/latest/download/KabeCam-Mac.zip)) | Apple Silicon, macOS 12+, `ffmpeg` |
 | Windows | [KabeCam-Windows.zip](https://github.com/TuanBT/KabeCam/releases/latest/download/KabeCam-Windows.zip) | 64-bit Windows |
-| Android TV | [KabeCam-TV.apk](https://github.com/TuanBT/KabeCam/releases/latest/download/KabeCam-TV.apk) | Android TV box, Chromecast with Google TV |
+| Android phone and TV | [KabeCam-TV.apk](https://github.com/TuanBT/KabeCam/releases/latest/download/KabeCam-TV.apk) | Android 6+; also TV boxes and Chromecast with Google TV |
 
 The device you watch on must be on the same network as the recorder. Remote viewing over the internet is not supported.
 
@@ -62,6 +63,13 @@ The Windows version has no sign-in screen; it reads your account from the `.env`
 If SmartScreen warns you, choose **More info → Run anyway**.
 Other settings (`CAMERA_CHANNELS`, `CAMERA_SUBTYPE`, `ASPECT`) are in the same file.
 
+### Android phone
+
+1. Open the link to `KabeCam-TV.apk` above on your phone and install it, allowing your browser to install unknown apps.
+2. Open KabeCam and sign in. It remembers you afterwards.
+
+Tap a camera to see it in HD. **Xem lại** opens playback: drag the timeline to move through the day, pinch to zoom it.
+
 ### Android TV
 
 1. Install the **Downloader** app from Google Play on your TV.
@@ -71,9 +79,12 @@ Other settings (`CAMERA_CHANNELS`, `CAMERA_SUBTYPE`, `ASPECT`) are in the same f
 
 With the remote: arrows to select a camera, **OK** to enlarge it in HD or go back to the grid, **Back** for the previous screen.
 
+For playback, press **▲** to reach **Xem lại**. On the timeline, **◀ ▶** move through the day and playback starts
+when you stop pressing. The play, rewind and fast-forward keys work too.
+
 ## Using KabeCam
 
-The buttons are labelled in Vietnamese:
+The buttons are labelled in Vietnamese. Shortcuts for Mac and Windows:
 
 | Button | Meaning | Mac | Windows |
 |---|---|---|---|
@@ -89,7 +100,7 @@ On Mac, `⌘F` toggles full screen. KabeCam also lives in the menu bar: closing 
 
 ### Playback
 
-Playback opens five minutes ago, with all selected cameras in sync.
+Playback opens five minutes ago, with all selected cameras in sync. On Mac and Windows:
 
 - The timeline is green where there is a recording. Click or drag to pick a time.
 - Scroll on the timeline to zoom in, swipe sideways to move.

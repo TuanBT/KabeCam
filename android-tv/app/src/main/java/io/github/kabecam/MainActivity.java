@@ -1,12 +1,15 @@
 package io.github.kabecam;
 
 import android.app.Activity;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup.LayoutParams;
 import android.view.WindowManager;
@@ -24,11 +27,12 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Ba màn hình: đăng nhập, lưới camera, một camera HD.
+ * Bốn màn hình: đăng nhập, lưới camera, một camera HD, xem lại.
  * Remote: OK để phóng to hoặc thu nhỏ, Quay lại để về màn trước.
+ * Dùng được cả trên TV (nằm ngang) lẫn điện thoại (dọc hoặc ngang).
  */
 public class MainActivity extends Activity {
-    private enum Screen { LOGIN, GRID, SINGLE }
+    private enum Screen { LOGIN, GRID, SINGLE, PLAYBACK }
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -38,6 +42,7 @@ public class MainActivity extends Activity {
     private Screen screen = Screen.LOGIN;
     private int attempt; // để bỏ qua kết quả của lần đăng nhập cũ
     private int selected = 1;
+    private PlaybackScreen playback;
 
     private EditText serialField;
     private EditText userField;
@@ -51,6 +56,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         account = Account.load(this);
+        showSystemBars();
         showLogin();
         if (account.isComplete()) signIn(); // đã có tài khoản thì vào thẳng
     }
@@ -83,12 +89,12 @@ public class MainActivity extends Activity {
         loginButton = new Button(this);
         loginButton.setText("Đăng nhập");
         loginButton.setOnClickListener(v -> signIn());
-        form.addView(loginButton, new LinearLayout.LayoutParams(dp(360), LayoutParams.WRAP_CONTENT));
+        form.addView(loginButton, new LinearLayout.LayoutParams(formWidth(), LayoutParams.WRAP_CONTENT));
 
         status = new TextView(this);
         status.setTextSize(16);
         status.setGravity(Gravity.CENTER);
-        form.addView(status, new LinearLayout.LayoutParams(dp(480), LayoutParams.WRAP_CONTENT));
+        form.addView(status, new LinearLayout.LayoutParams(formWidth(), LayoutParams.WRAP_CONTENT));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -100,15 +106,21 @@ public class MainActivity extends Activity {
     private EditText field(LinearLayout form, String label, String value, int type) {
         TextView name = new TextView(this);
         name.setText(label);
-        form.addView(name, new LinearLayout.LayoutParams(dp(360), LayoutParams.WRAP_CONTENT));
+        form.addView(name, new LinearLayout.LayoutParams(formWidth(), LayoutParams.WRAP_CONTENT));
         EditText edit = new EditText(this);
         // setSingleLine phải đứng trước: gọi sau sẽ làm mật khẩu hiện chữ rõ.
         edit.setSingleLine(true);
         edit.setInputType(type);
         edit.setImeOptions(EditorInfo.IME_ACTION_NEXT | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         edit.setText(value);
-        form.addView(edit, new LinearLayout.LayoutParams(dp(360), LayoutParams.WRAP_CONTENT));
+        form.addView(edit, new LinearLayout.LayoutParams(formWidth(), LayoutParams.WRAP_CONTENT));
         return edit;
+    }
+
+    /** 360dp, hoặc hẹp hơn nếu điện thoại cầm dọc không đủ chỗ. */
+    private int formWidth() {
+        DisplayMetrics screen = getResources().getDisplayMetrics();
+        return Math.min(dp(360), Math.min(screen.widthPixels, screen.heightPixels) - dp(48));
     }
 
     private void signIn() {
@@ -134,7 +146,7 @@ public class MainActivity extends Activity {
         worker.execute(() -> {
             String found = a.host.isEmpty() ? Recorder.findHost(a.serial, a.port) : a.host;
             String error = found == null
-                    ? "Không tìm thấy đầu ghi. TV phải cùng mạng nhà với đầu ghi."
+                    ? "Không tìm thấy đầu ghi. Thiết bị này phải cùng mạng nhà với đầu ghi."
                     : Recorder.checkLogin(found, a.port, a.user, a.password);
             main.post(() -> {
                 if (current != attempt || isDestroyed()) return;
@@ -154,31 +166,42 @@ public class MainActivity extends Activity {
     private void showGrid() {
         closeCameras();
         screen = Screen.GRID;
-        int columns = (int) Math.ceil(Math.sqrt(account.cameras));
-        int rows = (account.cameras + columns - 1) / columns;
-
-        LinearLayout grid = new LinearLayout(this);
-        grid.setOrientation(LinearLayout.VERTICAL);
-        grid.setBackgroundColor(Color.BLACK);
-        int channel = 1;
-        for (int r = 0; r < rows; r++) {
-            LinearLayout row = new LinearLayout(this);
-            grid.addView(row, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
-            for (int c = 0; c < columns; c++, channel++) {
-                View cell = new View(this);
-                if (channel <= account.cameras) {
-                    CameraCell camera = new CameraCell(this, channel, Recorder.url(account, host, channel, false), true);
-                    int number = channel;
-                    camera.setOnClickListener(v -> showSingle(number));
-                    cells.add(camera);
-                    cell = camera;
-                }
-                row.addView(cell, new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
-            }
+        VideoGrid grid = new VideoGrid(this);
+        for (int channel = 1; channel <= account.cameras; channel++) {
+            CameraCell camera = new CameraCell(this, channel, Recorder.url(account, host, channel, false), true);
+            int number = channel;
+            camera.setOnClickListener(v -> showSingle(number));
+            cells.add(camera);
+            grid.addView(camera);
         }
-        setContentView(grid);
+
+        TextView title = new TextView(this);
+        title.setText("KabeCam");
+        title.setTextSize(18);
+        title.setTextColor(Color.WHITE);
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(12), dp(5), dp(8), dp(5));
+        bar.setBackgroundColor(0xFF15181E);
+        bar.addView(title, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+        bar.addView(Ui.button(this, "Xem lại", this::showPlayback),
+                new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(36)));
+
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.addView(bar);
+        page.addView(grid, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
+        setContentView(page);
         cells.get(Math.min(selected, cells.size()) - 1).requestFocus();
         for (CameraCell camera : cells) camera.start();
+    }
+
+    private void showPlayback() {
+        closeCameras();
+        screen = Screen.PLAYBACK;
+        playback = new PlaybackScreen(this, account, host, this::showGrid);
+        setContentView(playback);
+        playback.begin();
     }
 
     /** Xem một camera ở chất lượng HD. Tắt các ô khác để TV box đỡ nặng. */
@@ -197,12 +220,18 @@ public class MainActivity extends Activity {
     private void closeCameras() {
         for (CameraCell camera : cells) camera.stop();
         cells.clear();
+        if (playback != null) {
+            playback.release();
+            playback = null;
+        }
     }
 
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (screen == Screen.SINGLE) showGrid();
+        if (screen == Screen.PLAYBACK) {
+            if (!playback.handleBack()) showGrid();
+        } else if (screen == Screen.SINGLE) showGrid();
         else if (screen == Screen.GRID) showLogin();
         else super.onBackPressed();
     }
@@ -211,13 +240,43 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         for (CameraCell camera : cells) camera.start();
+        if (playback != null) playback.resume();
     }
 
     @Override
     protected void onStop() {
         // Về màn hình chính của TV thì ngừng tải video.
         for (CameraCell camera : cells) camera.stop();
+        if (playback != null) playback.suspend();
         super.onStop();
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        return playback != null && playback.handleKey(event) || super.dispatchKeyEvent(event);
+    }
+
+    /** Xoay máy thì giữ nguyên video đang phát, chỉ xếp lại nút. */
+    @Override
+    public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        showSystemBars();
+        if (playback != null) playback.arrange();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) showSystemBars();
+    }
+
+    /** Nằm ngang thì ẩn thanh hệ thống cho hình to hết cỡ; cầm dọc thì để lại. */
+    @SuppressWarnings("deprecation")
+    private void showSystemBars() {
+        boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        getWindow().getDecorView().setSystemUiVisibility(landscape
+                ? View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                : View.SYSTEM_UI_FLAG_VISIBLE);
     }
 
     @Override
