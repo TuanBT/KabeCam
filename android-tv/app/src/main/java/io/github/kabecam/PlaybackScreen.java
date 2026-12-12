@@ -34,7 +34,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Màn xem lại: video ở trên; bên dưới là chọn camera, chọn ngày, nút điều khiển và thanh thời gian.
+ * Màn xem lại: video, và nút điều khiển (chọn camera, chọn ngày, thanh thời gian).
+ * Điện thoại: nút nằm dưới video. TV: video chiếm cả màn hình, nút nằm đè lên và tự mờ đi.
  * Mọi camera đang hiện phát cùng một thời điểm.
  */
 final class PlaybackScreen extends LinearLayout implements CameraCell.Recording, TimelineView.Listener {
@@ -62,6 +63,8 @@ final class PlaybackScreen extends LinearLayout implements CameraCell.Recording,
     /** Các kênh người dùng chọn xem, theo thứ tự. */
     private final List<Integer> chosen = new ArrayList<>();
     private final Runnable tick = this::tick;
+    private final boolean tv;
+    private AutoHide hider;
 
     private final VideoGrid grid;
     private final TextView message;
@@ -99,6 +102,7 @@ final class PlaybackScreen extends LinearLayout implements CameraCell.Recording,
         super(context);
         this.account = account;
         this.host = host;
+        tv = Ui.isTv(context);
         setOrientation(VERTICAL);
         setBackgroundColor(Color.BLACK);
 
@@ -118,9 +122,17 @@ final class PlaybackScreen extends LinearLayout implements CameraCell.Recording,
 
         controls = new LinearLayout(context);
         controls.setOrientation(VERTICAL);
-        controls.setBackgroundColor(0xFF15181E);
         controls.setPadding(Ui.dp(context, 6), Ui.dp(context, 4), Ui.dp(context, 6), Ui.dp(context, 4));
-        addView(controls, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        if (tv) {
+            controls.setBackgroundColor(0xDD15181E);
+            video.addView(controls, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+            hider = new AutoHide(controls, () -> playing && hasWindowFocus(), this::parkFocus);
+            hider.poke();
+        } else {
+            controls.setBackgroundColor(0xFF15181E);
+            addView(controls, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        }
 
         timeline = new TimelineView(context, this);
         liveButton = Ui.button(context, "Trực tiếp", backToLive);
@@ -205,7 +217,7 @@ final class PlaybackScreen extends LinearLayout implements CameraCell.Recording,
 
     /** Xem giờ đầu ghi, rồi phát từ 5 phút trước. */
     void begin() {
-        playButton.requestFocus();
+        timeline.requestFocus();
         showMessage("Đang tìm bản ghi…");
         int current = generation;
         worker.execute(() -> {
@@ -344,6 +356,7 @@ final class PlaybackScreen extends LinearLayout implements CameraCell.Recording,
         }
         playing = true;
         playButton.setText("❚❚");
+        if (hider != null) hider.poke();
         main.postDelayed(tick, 500);
     }
 
@@ -609,6 +622,10 @@ final class PlaybackScreen extends LinearLayout implements CameraCell.Recording,
 
     private void chooseDate() {
         if (day == 0) return;
+        if (tv) {
+            chooseRecentDay();
+            return;
+        }
         Calendar shown = Calendar.getInstance();
         shown.setTimeInMillis(day);
         DatePickerDialog dialog = new DatePickerDialog(getContext(), (picker, year, month, date) -> {
@@ -621,8 +638,36 @@ final class PlaybackScreen extends LinearLayout implements CameraCell.Recording,
         dialog.show();
     }
 
+    /** Trên TV: danh sách 30 ngày gần nhất, dễ chọn hơn bảng lịch. */
+    private void chooseRecentDay() {
+        long today = startOfDay(recorderNow());
+        SimpleDateFormat names = new SimpleDateFormat("EEEE dd/MM/yyyy", new Locale("vi", "VN"));
+        String[] items = new String[30];
+        long[] days = new long[items.length];
+        int current = 0;
+        for (int i = 0; i < items.length; i++) {
+            days[i] = addDays(today, -i);
+            String name = names.format(new Date(days[i]));
+            items[i] = i == 0 ? "Hôm nay · " + name : i == 1 ? "Hôm qua · " + name : name;
+            if (days[i] == day) current = i;
+        }
+        new AlertDialog.Builder(getContext())
+                .setTitle("Chọn ngày")
+                .setSingleChoiceItems(items, current, (dialog, which) -> {
+                    dialog.dismiss();
+                    changeDay(days[which]);
+                })
+                .setNegativeButton("Huỷ", null)
+                .show();
+    }
+
     private void chooseTime() {
         if (!loaded) return;
+        if (tv) {
+            ClockDialog.show(getContext(), position, (int) Math.min(86399, (recorderNow() - day) / 1000),
+                    shownSpans(), second -> jump(second, false));
+            return;
+        }
         new TimePickerDialog(getContext(), (picker, hour, minute) -> jump(hour * 3600 + minute * 60, false),
                 position / 3600, position / 60 % 60, true).show();
     }
@@ -643,6 +688,11 @@ final class PlaybackScreen extends LinearLayout implements CameraCell.Recording,
     @Override
     public void onZoom() {
         zoomButton.setText(timeline.zoomName());
+    }
+
+    @Override
+    public void onToggle() {
+        togglePause();
     }
 
     // Hiển thị
@@ -720,9 +770,37 @@ final class PlaybackScreen extends LinearLayout implements CameraCell.Recording,
     }
 
     void release() {
+        if (hider != null) hider.cancel();
         generation++;
         halt();
         worker.shutdownNow();
+    }
+
+    /**
+     * Thanh nút đè lên hàng ô dưới cùng nên Android không coi nó là "ở phía dưới" (hay các ô là "ở phía trên"):
+     * ▼ từ hàng ô cuối xuống thanh thời gian, ▲ từ hàng nút trên cùng lên ô camera.
+     */
+    private boolean moveFocus(int code) {
+        View focused = findFocus();
+        if (focused == null) return false;
+        if (code == KeyEvent.KEYCODE_DPAD_DOWN && focused instanceof CameraCell
+                && !(focused.focusSearch(View.FOCUS_DOWN) instanceof CameraCell)) {
+            timeline.requestFocus();
+            return true;
+        }
+        if (code == KeyEvent.KEYCODE_DPAD_UP && focused != timeline && controls.hasFocus()
+                && focused.focusSearch(View.FOCUS_UP) == null) {
+            View cell = grid.getChildAt(0);
+            if (cell != null) cell.requestFocus();
+            return true;
+        }
+        return false;
+    }
+
+    /** Thanh nút sắp mờ: đưa con trỏ về thanh thời gian, để OK lúc đó chỉ tạm dừng hoặc phát tiếp. */
+    private void parkFocus() {
+        View focused = findFocus();
+        if (focused != null && focused != timeline && controls.hasFocus()) timeline.requestFocus();
     }
 
     /** Trả về true nếu đã dùng nút Quay lại (để thôi phóng to). */
@@ -734,6 +812,18 @@ final class PlaybackScreen extends LinearLayout implements CameraCell.Recording,
 
     /** Các nút phát, dừng, tua trên remote. */
     boolean handleKey(KeyEvent event) {
+        if (hider != null && event.getAction() == KeyEvent.ACTION_DOWN) {
+            boolean wasHidden = !hider.isShown();
+            hider.poke();
+            int code = event.getKeyCode();
+            View focused = findFocus();
+            // Thanh nút đang mờ: bấm OK lần đầu chỉ để hiện lên, khỏi lỡ tay bấm nhầm nút không nhìn thấy.
+            if (wasHidden && (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER)
+                    && focused != null && focused != timeline) {
+                return true;
+            }
+        }
+        if (tv && event.getAction() == KeyEvent.ACTION_DOWN && moveFocus(event.getKeyCode())) return true;
         Runnable action;
         switch (event.getKeyCode()) {
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:

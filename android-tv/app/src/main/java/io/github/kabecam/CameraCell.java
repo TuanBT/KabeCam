@@ -5,7 +5,9 @@ import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.util.Log;
+import android.util.TypedValue;
 import android.view.SurfaceView;
+import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
@@ -42,31 +44,42 @@ final class CameraCell extends FrameLayout implements Player.Listener {
     private boolean frozen;
     private final SurfaceView video;
     private final TextView label;
-    /** Bề rộng viền chọn. Video thụt vào trong vì vẽ đè lên SurfaceView sẽ bị cắt mất. */
+    /** Bề rộng viền chọn, vẽ đè lên mép hình để hình được to hết cỡ. */
     private final int border;
-    private final GradientDrawable frame = new GradientDrawable();
+    private final GradientDrawable ring = new GradientDrawable();
     private final Runnable retry = this::start;
     private ExoPlayer player;
     private float ratio = 16f / 9;
 
     CameraCell(Context context, int channel, String url, boolean inGrid) {
         super(context);
-        border = inGrid ? 6 : 0;
+        border = inGrid ? Ui.dp(context, 3) : 0;
         this.channel = channel;
         this.url = url;
         setFocusable(true);
-        frame.setColor(Color.BLACK);
-        setBackground(frame);
+        setBackgroundColor(Color.BLACK);
 
         video = new SurfaceView(context);
         addView(video);
 
+        ring.setColor(Color.TRANSPARENT);
+        View outline = new View(context);
+        outline.setBackground(ring);
+        addView(outline, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        // Chỉ một con số nhỏ ở góc, đủ để biết đang xem camera nào.
         label = new TextView(context);
         label.setTextColor(Color.WHITE);
-        label.setBackgroundColor(0x99000000);
-        label.setPadding(12, 4, 12, 4);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        label.setSingleLine(true);
+        GradientDrawable badge = new GradientDrawable();
+        badge.setColor(0x99000000);
+        badge.setCornerRadius(Ui.dp(context, 3));
+        label.setBackground(badge);
+        label.setPadding(Ui.dp(context, 5), Ui.dp(context, 1), Ui.dp(context, 5), Ui.dp(context, 1));
         LayoutParams corner = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-        corner.setMargins(12, 12, 12, 12);
+        int gap = Ui.dp(context, 6);
+        corner.setMargins(gap, gap, gap, gap);
         addView(label, corner);
 
         show("");
@@ -75,7 +88,7 @@ final class CameraCell extends FrameLayout implements Player.Listener {
     @Override
     protected void onFocusChanged(boolean focused, int direction, Rect previous) {
         super.onFocusChanged(focused, direction, previous);
-        frame.setStroke(border, focused ? 0xFFFFC107 : Color.BLACK);
+        ring.setStroke(border, focused ? Ui.FOCUS : Color.TRANSPARENT);
     }
 
     /** Giữ đúng tỉ lệ hình và canh giữa trong ô. */
@@ -84,7 +97,7 @@ final class CameraCell extends FrameLayout implements Player.Listener {
         super.onLayout(changed, left, top, right, bottom);
         int width = right - left;
         int height = bottom - top;
-        int w = Math.min(width - 2 * border, Math.round((height - 2 * border) * ratio));
+        int w = Math.min(width, Math.round(height * ratio));
         int h = Math.round(w / ratio);
         video.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY));
@@ -186,6 +199,6 @@ final class CameraCell extends FrameLayout implements Player.Listener {
     }
 
     void show(String status) {
-        label.setText(status.isEmpty() ? "Kênh " + channel : "Kênh " + channel + " · " + status);
+        label.setText(status.isEmpty() ? String.valueOf(channel) : channel + " · " + status);
     }
 }

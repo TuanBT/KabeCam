@@ -753,7 +753,7 @@ final class PlaybackView: NSView {
 
     private func cameraView(_ channel: Int) -> CameraView {
         if let view = cameras[channel] { return view }
-        let view = CameraView(name: "Kênh \(channel)")
+        let view = CameraView(name: "\(channel)")
         view.aspect = aspect
         // Bấm đúp: xem riêng camera này; bấm đúp lần nữa để về các camera đã chọn.
         view.onDoubleClick = { [unowned self] in show(selection: selected, focus: focus == nil ? channel : nil) }

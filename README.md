@@ -77,10 +77,16 @@ Tap a camera to see it in HD. **Xem lại** opens playback: drag the timeline to
 3. In Downloader, enter the link to `KabeCam-TV.apk` above and install it. (Or copy the APK over on a USB stick.)
 4. Open KabeCam and sign in. It remembers you afterwards.
 
+On a TV the cameras fill the whole screen, with no black bars. The buttons fade out after a few seconds; press any key to bring them back.
+
 With the remote: arrows to select a camera, **OK** to enlarge it in HD or go back to the grid, **Back** for the previous screen.
 
-For playback, press **▲** to reach **Xem lại**. On the timeline, **◀ ▶** move through the day and playback starts
-when you stop pressing. The play, rewind and fast-forward keys work too.
+For playback, press **▲** to reach **Xem lại**. Playback opens with the timeline selected:
+
+- **◀ ▶** move through the day and playback starts when you stop pressing. Hold the key to move faster and faster.
+- **OK** pauses and resumes.
+- **▲** reaches the buttons. On the time button, **OK** opens a table of hours, then minutes, so you can jump to any moment in a few presses. On the date button, **OK** opens a list of the last 30 days.
+- The play, rewind and fast-forward keys on the remote work too.
 
 ## Using KabeCam
 

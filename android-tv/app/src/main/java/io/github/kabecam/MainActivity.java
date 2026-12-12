@@ -16,6 +16,7 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -43,6 +44,9 @@ public class MainActivity extends Activity {
     private int attempt; // để bỏ qua kết quả của lần đăng nhập cũ
     private int selected = 1;
     private PlaybackScreen playback;
+    /** Trên TV, thanh "KabeCam / Xem lại" nằm đè lên hình và tự mờ đi. */
+    private AutoHide barHider;
+    private Button barButton;
 
     private EditText serialField;
     private EditText userField;
@@ -184,15 +188,29 @@ public class MainActivity extends Activity {
         bar.setPadding(dp(12), dp(5), dp(8), dp(5));
         bar.setBackgroundColor(0xFF15181E);
         bar.addView(title, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
-        bar.addView(Ui.button(this, "Xem lại", this::showPlayback),
-                new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(36)));
+        barButton = Ui.button(this, "Xem lại", this::showPlayback);
+        bar.addView(barButton, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(36)));
 
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.addView(bar);
-        page.addView(grid, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
-        setContentView(page);
-        cells.get(Math.min(selected, cells.size()) - 1).requestFocus();
+        CameraCell first = cells.get(Math.min(selected, cells.size()) - 1);
+        if (Ui.isTv(this)) {
+            // Hình chiếm cả màn hình, các ô vừa khít 16:9 nên không còn dải đen.
+            bar.setBackgroundColor(0xDD15181E);
+            FrameLayout page = new FrameLayout(this);
+            page.addView(grid, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            page.addView(bar, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP));
+            setContentView(page);
+            barHider = new AutoHide(bar, this::hasWindowFocus, () -> {
+                if (bar.hasFocus()) first.requestFocus();
+            });
+            barHider.poke();
+        } else {
+            LinearLayout page = new LinearLayout(this);
+            page.setOrientation(LinearLayout.VERTICAL);
+            page.addView(bar);
+            page.addView(grid, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
+            setContentView(page);
+        }
+        first.requestFocus();
         for (CameraCell camera : cells) camera.start();
     }
 
@@ -218,6 +236,10 @@ public class MainActivity extends Activity {
     }
 
     private void closeCameras() {
+        if (barHider != null) {
+            barHider.cancel();
+            barHider = null;
+        }
         for (CameraCell camera : cells) camera.stop();
         cells.clear();
         if (playback != null) {
@@ -253,6 +275,21 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (barHider != null && event.getAction() == KeyEvent.ACTION_DOWN) {
+            barHider.poke();
+            // Thanh nút đè lên hàng ô trên cùng nên Android không coi nó là "ở phía trên": tự chuyển con trỏ.
+            View focus = getCurrentFocus();
+            int code = event.getKeyCode();
+            if (code == KeyEvent.KEYCODE_DPAD_UP && focus instanceof CameraCell
+                    && !(focus.focusSearch(View.FOCUS_UP) instanceof CameraCell)) {
+                barButton.requestFocus();
+                return true;
+            }
+            if (code == KeyEvent.KEYCODE_DPAD_DOWN && focus == barButton) {
+                cells.get(Math.min(selected, cells.size()) - 1).requestFocus();
+                return true;
+            }
+        }
         return playback != null && playback.handleKey(event) || super.dispatchKeyEvent(event);
     }
 

@@ -1,6 +1,9 @@
 package io.github.kabecam;
 
+import android.app.UiModeManager;
 import android.content.Context;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -10,6 +13,13 @@ import android.widget.Button;
 final class Ui {
     /** Màu viền của thứ đang được remote chọn. */
     static final int FOCUS = 0xFFFFC107;
+
+    /** TV hoặc TV box: điều khiển bằng remote, không có màn hình cảm ứng. */
+    static boolean isTv(Context context) {
+        UiModeManager modes = (UiModeManager) context.getSystemService(Context.UI_MODE_SERVICE);
+        boolean television = modes != null && modes.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION;
+        return television || !context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN);
+    }
 
     static int dp(Context context, int value) {
         return Math.round(value * context.getResources().getDisplayMetrics().density);

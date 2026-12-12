@@ -207,6 +207,8 @@ final class CameraView: NSView {
         wantsLayer = true
         layer?.backgroundColor = NSColor.black.cgColor
         picture.imageScaling = .scaleAxesIndependently
+        // Chỉ một con số nhỏ ở góc, đủ để biết đang xem camera nào.
+        label.font = .systemFont(ofSize: 11, weight: .medium)
         label.textColor = .white
         label.drawsBackground = true
         label.backgroundColor = NSColor.black.withAlphaComponent(0.6)
@@ -221,7 +223,7 @@ final class CameraView: NSView {
         super.layout()
         picture.frame = pictureFrame()
         label.sizeToFit()
-        label.frame.origin = NSPoint(x: 8, y: bounds.height - label.frame.height - 8)
+        label.frame.origin = NSPoint(x: 6, y: bounds.height - label.frame.height - 6)
     }
 
     /// Khung vẽ hình, giữ đúng tỉ lệ và canh giữa.
@@ -446,7 +448,7 @@ final class CameraStream {
     init(channel: Int, url: String, view: CameraView? = nil, speed: Int = 1, maxWidth: Int = 1280, fastStart: Bool = false) {
         self.channel = channel
         self.url = url
-        self.view = view ?? CameraView(name: "Kênh \(channel)")
+        self.view = view ?? CameraView(name: "\(channel)")
         self.speed = speed
         self.maxWidth = maxWidth
         self.fastStart = fastStart

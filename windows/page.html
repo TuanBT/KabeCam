@@ -19,7 +19,7 @@ button.on { background: #1f6feb; border-color: #1f6feb; color: #fff; }
 .cell video { object-fit: fill; }
 video-stream .mode { display: none; }  /* chữ "MSE" của go2rtc */
 .box canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.cell > span { position: absolute; top: 8px; left: 8px; padding: 2px 6px; color: #fff; background: #0009; z-index: 2; }
+.cell > span { position: absolute; top: 6px; left: 6px; padding: 1px 5px; border-radius: 3px; font-size: 11px; font-weight: 500; color: #fff; background: #0009; z-index: 2; }
 .cell.zoom { position: fixed; inset: 0; z-index: 5; }
 
 #live { position: fixed; inset: 0; }
@@ -122,7 +122,7 @@ function makeCell(parent, channel) {
   cell.append(box, label);
   parent.append(cell);
   const view = { cell, box, still, label, channel, video: null };
-  view.setLabel = status => { label.textContent = 'Kênh ' + channel + (status ? ' · ' + status : ''); };
+  view.setLabel = status => { label.textContent = channel + (status ? ' · ' + status : ''); };
   view.setLabel('');
   view.fit = () => {
     const video = view.video;

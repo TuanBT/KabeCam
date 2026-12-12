@@ -18,7 +18,8 @@ import java.util.Locale;
 /**
  * Thanh thời gian của một ngày. Vạch trắng ở giữa là chỗ đang xem, xanh là có ghi hình.
  * Cảm ứng: kéo để trượt, chạm để nhảy tới, chụm hai ngón để phóng to thu nhỏ.
- * Remote: ◀ ▶ để trượt, dừng tay (hoặc bấm OK) là phát từ đó.
+ * Remote: ◀ ▶ để trượt (giữ nút thì nhanh dần), dừng tay hoặc bấm OK là phát từ đó;
+ * khi không đang trượt, OK để tạm dừng hoặc phát tiếp.
  */
 final class TimelineView extends View {
     interface Listener {
@@ -29,6 +30,9 @@ final class TimelineView extends View {
         void onPick(int second);
 
         void onZoom();
+
+        /** Bấm OK khi không đang trượt. */
+        void onToggle();
     }
 
     private static final int[] ZOOMS = {86400, 14400, 3600, 900};
@@ -217,15 +221,20 @@ final class TimelineView extends View {
     @Override
     public boolean onKeyDown(int code, KeyEvent event) {
         if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) {
-            // Giữ nút thì trượt nhanh hơn.
-            int step = KEY_STEPS[zoom] * (event.getRepeatCount() > 8 ? 4 : 1);
+            // Bấm từng cái thì trượt từng bước nhỏ; giữ nút thì nhanh dần để qua cả giờ trong vài giây.
+            int held = event.getRepeatCount();
+            int boost = held > 20 ? 30 : held > 10 ? 10 : held > 3 ? 3 : 1;
+            int step = KEY_STEPS[zoom] * boost;
             removeCallbacks(commit);
             scrubTo(center() + (code == KeyEvent.KEYCODE_DPAD_LEFT ? -step : step));
             postDelayed(commit, 900);
             return true;
         }
-        if ((code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) && scrub >= 0) {
-            commit();
+        if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
+            if (event.getRepeatCount() == 0) {
+                if (scrub >= 0) commit();
+                else listener.onToggle();
+            }
             return true;
         }
         return super.onKeyDown(code, event);

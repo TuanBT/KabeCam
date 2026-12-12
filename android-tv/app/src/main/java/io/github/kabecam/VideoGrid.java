@@ -30,13 +30,14 @@ final class VideoGrid extends ViewGroup {
         // Cầm dọc: ô vừa đúng khung 16:9 và dồn vào giữa, đỡ khoảng đen giữa các camera.
         if (height > width) h = Math.min(h, w * 9 / 16);
         int offset = (height - h * rows) / 2;
+        int gap = Ui.dp(getContext(), 1); // khe mỏng để các hình không dính vào nhau
         for (int i = 0; i < count; i++) {
             View cell = getChildAt(i);
-            int x = i % columns * w;
-            int y = offset + i / columns * h;
-            cell.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY));
-            cell.layout(x, y, x + w, y + h);
+            int x = i % columns * w + gap;
+            int y = offset + i / columns * h + gap;
+            cell.measure(MeasureSpec.makeMeasureSpec(w - 2 * gap, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(h - 2 * gap, MeasureSpec.EXACTLY));
+            cell.layout(x, y, x + w - 2 * gap, y + h - 2 * gap);
         }
     }
 
