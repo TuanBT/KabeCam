@@ -53,6 +53,9 @@ struct Config {
         aspect = env["ASPECT"] ?? "auto"
     }
 
+    /// Đủ thông tin để đăng nhập.
+    var isComplete: Bool { !user.isEmpty && !password.isEmpty && !(serial.isEmpty && host.isEmpty) }
+
     /// Các kênh cần hiện, theo thứ tự trong `channels`.
     var visibleChannels: [Int] {
         let list = channels.filter(shown.contains)
@@ -363,7 +366,7 @@ final class LoginView: NSView {
         // IP ghi sẵn trong .env chỉ đúng với SN đi kèm nó.
         if entered.serial != config.serial { entered.host = "" }
 
-        if entered.user.isEmpty || entered.password.isEmpty || (entered.serial.isEmpty && entered.host.isEmpty) {
+        if !entered.isComplete {
             show(error: "Điền đủ số SN, tên đăng nhập và mật khẩu")
             return
         }
@@ -621,6 +624,8 @@ final class Viewer: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDel
         applyPin()
         NSApp.activate(ignoringOtherApps: true)
         login.onSubmit = { [self] in signIn($0) }
+        // Bản riêng có sẵn tài khoản thì vào thẳng.
+        if bundledAccount != nil, login.config.isComplete { signIn(login.config) }
     }
 
     private func signIn(_ config: Config) {
@@ -1121,16 +1126,39 @@ final class Viewer: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDel
 
 setbuf(stdout, nil)
 
-let ffmpegPath = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"]
+// Bản riêng gắn sẵn ffmpeg trong app; các bản khác dùng ffmpeg của Homebrew.
+let ffmpegPath = [Bundle.main.path(forAuxiliaryExecutable: "ffmpeg"), "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"]
+    .compactMap { $0 }
     .first(where: { FileManager.default.isExecutableFile(atPath: $0) }) ?? ""
 if ffmpegPath.isEmpty {
     print("Chưa có ffmpeg. Cài bằng lệnh: brew install ffmpeg")
+    // Mở app bằng cách bấm đúp thì không thấy dòng in ra, nên hiện thêm hộp thoại.
+    NSApplication.shared.setActivationPolicy(.regular)
+    NSApp.activate(ignoringOtherApps: true)
+    let alert = NSAlert()
+    alert.messageText = "KabeCam cần ffmpeg"
+    alert.informativeText = "Mở Terminal, chạy lệnh: brew install ffmpeg\nSau đó mở lại KabeCam."
+    alert.runModal()
     exit(1)
 }
 
 // run.command truyền .env của project; mở thẳng KabeCam.app thì dùng thư mục riêng của app.
 let envFile = CommandLine.arguments.dropFirst().first { !$0.hasPrefix("-") }
     ?? NSHomeDirectory() + "/Library/Application Support/KabeCam/.env"
+
+// Chỉ bản riêng (build.sh --private) mới có file này. Đã lưu tài khoản từ trước thì giữ nguyên.
+let bundledAccount = Bundle.main.path(forResource: "account", ofType: "env")
+if let bundledAccount, !Config(envFile: envFile).isComplete {
+    do {
+        let text = try String(contentsOfFile: bundledAccount, encoding: .utf8)
+        try FileManager.default.createDirectory(at: URL(fileURLWithPath: envFile).deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        try text.write(toFile: envFile, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: envFile)
+    } catch {
+        print("Không lưu được tài khoản gắn sẵn: \(error.localizedDescription)")
+    }
+}
 
 let app = NSApplication.shared
 let viewer = Viewer(envFile: envFile)

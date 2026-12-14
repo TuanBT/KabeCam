@@ -34,7 +34,7 @@ Screenshots use illustrated demo footage.
 
 | Platform | File | Requirements |
 |---|---|---|
-| Mac | [KabeCam-Mac.dmg](https://github.com/TuanBT/KabeCam/releases/latest/download/KabeCam-Mac.dmg) (or [.zip](https://github.com/TuanBT/KabeCam/releases/latest/download/KabeCam-Mac.zip)) | Apple Silicon, macOS 12+, `ffmpeg` |
+| Mac | [KabeCam-Mac.dmg](https://github.com/TuanBT/KabeCam/releases/latest/download/KabeCam-Mac.dmg) (or [.zip](https://github.com/TuanBT/KabeCam/releases/latest/download/KabeCam-Mac.zip)) | Apple Silicon, macOS 12+ |
 | Windows | [KabeCam-Windows.zip](https://github.com/TuanBT/KabeCam/releases/latest/download/KabeCam-Windows.zip) | 64-bit Windows |
 | Android phone and TV | [KabeCam-TV.apk](https://github.com/TuanBT/KabeCam/releases/latest/download/KabeCam-TV.apk) | Android 6+; also TV boxes and Chromecast with Google TV |
 
@@ -45,10 +45,9 @@ The device you watch on must be on the same network as the recorder. Remote view
 ### Mac
 
 1. Open the DMG and drag **KabeCam** to Applications.
-2. Install ffmpeg: `brew install ffmpeg`
-3. The app is not notarized, so macOS blocks it the first time. Go to **System Settings → Privacy & Security** and click **Open Anyway**.
-4. Allow local network access when asked.
-5. Enter the recorder's serial number, user name and password, then click **Đăng nhập** (Sign in).
+2. The app is not notarized, so macOS blocks it the first time. Go to **System Settings → Privacy & Security** and click **Open Anyway**.
+3. Allow local network access when asked.
+4. Enter the recorder's serial number, user name and password, then click **Đăng nhập** (Sign in).
 
 Your details are saved and filled in next time.
 
@@ -131,13 +130,17 @@ sets its time and time zone from your computer and turns on internet time sync. 
 
 All builds are made on a Mac.
 
-**Mac** (needs Command Line Tools: `xcode-select --install`)
+**Mac** (needs Command Line Tools: `xcode-select --install`; `run.command` and a plain `build.sh` also need `brew install ffmpeg`)
 
 ```sh
 ./run.command            # build and run, using .env in this folder
 ./build.sh               # build/KabeCam.app
 ./build.sh --release     # also dist/KabeCam-Mac.dmg and .zip
+./build.sh --private     # .dmg with the account from your .env built in
 ```
+
+`--release` and `--private` put FFmpeg inside the app, so the Mac you copy it to needs nothing else.
+The first time, `scripts/build-ffmpeg.sh` downloads and builds it, which takes a few minutes.
 
 **Windows** (needs Go: `brew install go`)
 
@@ -162,5 +165,7 @@ The first build creates a signing key in `~/.kabecam/`. Back it up: without it, 
 > **Warning:** builds with your account built in contain your password. Don't share them. `.env` and `dist/` are ignored by git.
 
 ## Credits
+
+The Mac download includes [FFmpeg](https://ffmpeg.org) (LGPL 2.1 or later, see [license](Resources/ffmpeg-LICENSE.txt)).
 
 Video playback on Windows uses [go2rtc](https://github.com/AlexxIT/go2rtc) by Alexey Khit (MIT License).
